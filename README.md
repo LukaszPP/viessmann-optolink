@@ -60,6 +60,7 @@ See [docs/datapoints.md](docs/datapoints.md).
 | `scripts/scan_range.py` | scan an address range into CSV |
 | `scripts/diff_scans.py` | diff two scans, or two baselines plus one changed scan |
 | `scripts/write_addr.py` | careful single write (dry run by default) |
+| `scripts/watch_addr.py` | poll addresses over time, optionally after one write (shows when the controller reverts a value) |
 | `scripts/optolink_mqtt.py` | MQTT bridge: reads, guarded writes of `pokoj_dzien`, knob-vs-HA conflict events |
 
 Set the port with `OPTOLINK_PORT` (default `COM10`; on a Pi use `/dev/serial/by-id/...`).
