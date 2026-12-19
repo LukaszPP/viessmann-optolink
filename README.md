@@ -1,2 +1,84 @@
-# viessmann-optolink
-Viessmann boiler control Via Optolink cable using GWG protocol
+# Viessmann Vitodens 200 WB2 (Comfortrol, GWG) over Optolink
+
+Local read **and write** access to an old Viessmann Vitodens 200 WB2 (Comfortrol panel,
+protocol GWG, device `GWG_VBEM`, ID `2053`) using a DIY Optolink head, Python and MQTT
+(Home Assistant). No cloud, no ESP needed.
+
+Everything below was verified on **one** boiler unless marked otherwise. Treat other units
+with care and start read-only.
+
+## Hardware
+
+- DIY optical head: 940 nm IR LED + daylight-filtered phototransistor, magnet ring, light-tight
+  divider between LED and phototransistor, on a 3.3 V USB-UART adapter.
+- Serial: **4800 baud, 8 data bits, even parity, 2 stop bits**.
+- Reference circuit (no inversion needed): phototransistor collector -> RX with a 4.7-10 kOhm
+  pull-up to 3.3 V, emitter to GND. LED: 3.3 V -> ~100 Ohm -> anode, cathode -> TX
+  (UART idle high = LED off). Optional PNP driver for ~20-30 mA.
+- Sanity checks that worked: pointing TX LED at the RX phototransistor loops bytes back;
+  on the boiler, RX shows `05` about every 1.2 s.
+- The Vitoconnect 100 (OPTO1) did **not** detect this boiler with the DIY cable. Viessmann's
+  compatibility lists name only Vitotronic 200 types (HO*/KW*); whether the cause is the
+  unsupported controller or the cable was not determined.
+
+## Protocol (GWG) as observed
+
+- The controller sends `05` (ENQ) periodically. A telegram must be sent **immediately** after
+  an `05` (tens of ms); only one telegram per `05`.
+- Frame: `01 TYPE ADDR LEN [DATA...] 04`, 1-byte address.
+- Reads: `01 CB ADDR 01 04` (physical) works for all datapoints below. `01 C7 F8 04 04`
+  (virtual read) returns the device ID `20 53 01 2B`.
+- **Write (verified): `01 C8 ADDR 01 VALUE 04` -> boiler answers `00`**, read-back shows the new
+  value and the boiler reacts (see below). `04` comes after the data.
+- Address spaces are per access type (`CB` physical, `C7` virtual, `AE` eeprom, `9E` be).
+- Public references: openv wiki `Protokoll-GWG`, VitoWiFi, esphome_vitohome.
+
+## Verified datapoints (physical, `CB`)
+
+See [docs/datapoints.md](docs/datapoints.md).
+
+## Writing
+
+- `53` (room setpoint, day) was written `26 -> 27 -> 26` and `26 -> 6 -> 27`: read-back matched
+  every time; at 6 the burner switched off, at 27 it started again after a while.
+- The panel does **not** display values written over Optolink (the knob shows its own copy),
+  and turning the knob overwrites them.
+- Not verified: write to `54`, `5C`, `51`, `56`.
+- esphome_vitohome's notes state that on GWG only EEPROM/BE types are writable and that the
+  position of the `04` byte in write frames is unconfirmed. On this unit physical write
+  (`C8`) with `04` last worked, and the EEPROM block `00-3F` holds no setpoints (scans in
+  [data/](data/)): `AE` reads are static, `9E` returns `FF` everywhere.
+- Writes land in controller memory with a limited number of cycles. Never write in a loop.
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/test_enq.py` | prints raw bytes for 5 s (expect `05` every ~1.2 s) |
+| `scripts/read_id.py` | reads the device ID |
+| `scripts/read_addr.py` | read bytes: `python read_addr.py CB 6F 70 42` |
+| `scripts/scan_range.py` | scan an address range into CSV |
+| `scripts/diff_scans.py` | diff two scans, or two baselines plus one changed scan |
+| `scripts/write_addr.py` | careful single write (dry run by default) |
+| `scripts/optolink_mqtt.py` | MQTT bridge: reads, guarded writes of `pokoj_dzien`, knob-vs-HA conflict events |
+
+Set the port with `OPTOLINK_PORT` (default `COM10`; on a Pi use `/dev/serial/by-id/...`).
+`optolink_mqtt.py` has `PORT`, `BROKER` and credentials at the top of the file.
+Only one program may use the port at a time. `pip install -r requirements.txt`.
+
+### MQTT bridge
+
+- Topics: `viessmann/<name>` (state), `viessmann/set/<name>` (command),
+  `viessmann/policy/<name>` (`knob` = panel knob wins, default; `ha` = re-assert HA value),
+  `viessmann/event` (conflicts, write results, errors), `viessmann/status`.
+- Guards: allowed range, minimum gap between writes, max writes per hour, no automatic retry.
+- Tested only against mocks (logic), not yet on the boiler.
+
+## Safety
+
+Reads are low-risk. Writes can leave you without heat or hot water if you use the wrong
+address or value. Note the original value first, change one thing at a time, and restore it.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
