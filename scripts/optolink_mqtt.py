@@ -148,12 +148,21 @@ def publish_policies():
 
 
 def on_connect(c, userdata, flags, rc, props=None):
+    failed = getattr(rc, "is_failure", rc != 0)
+    print(f"MQTT {'REFUSED' if failed else 'connected'}: {rc} ({BROKER}:{BROKER_PORT} as {MQTT_USER})",
+          flush=True)
+    if failed:
+        return
     c.subscribe(f"{PFX}/set/#")
     c.subscribe(f"{PFX}/policy/#")
     c.subscribe("homeassistant/status")
     c.publish(f"{PFX}/status", "online" if link_ok else "offline", retain=True)
     publish_discovery()
     publish_policies()
+
+
+def on_disconnect(c, userdata, *args):
+    print("MQTT disconnected:", [str(a) for a in args[:2]], flush=True)
 
 
 def on_message(c, userdata, msg):
@@ -331,6 +340,8 @@ def main():
     client.will_set(f"{PFX}/status", "offline", retain=True)
     client.on_connect = on_connect
     client.on_message = on_message
+    client.on_disconnect = on_disconnect
+    print(f"starting: serial {PORT}, broker {BROKER}:{BROKER_PORT}", flush=True)
     client.reconnect_delay_set(1, 60)
     client.connect_async(BROKER, BROKER_PORT, 60)
     client.loop_start()
