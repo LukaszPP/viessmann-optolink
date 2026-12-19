@@ -7,7 +7,7 @@ Status: **confirmed** = compared against the panel (usually several values),
 | --- | --- | --- | --- |
 | `6F` | outdoor temperature | signed, /2 | confirmed |
 | `70` | boiler temperature, actual | /2 | confirmed (tracked panel while heating and cooling) |
-| `42` | DHW temperature, actual | /2 | read ok (stayed at 52 C for a long time, never seen moving) |
+| `42` | DHW temperature, actual | /2 | **confirmed**: fell 52 -> 23 C while hot water was drawn and matched the panel's actual DHW temperature (23 C). It is the lower tank sensor; the analog gauge on the tank (top) read 71 C while this read 52 C |
 | `5C` | DHW setpoint | /2 (`66` = 51 C) | confirmed |
 | `53` | room setpoint, day | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
 | `54` | room setpoint, night | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
