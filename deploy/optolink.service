@@ -1,0 +1,18 @@
+[Unit]
+Description=Viessmann Optolink MQTT bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=optolink
+EnvironmentFile=/etc/optolink.env
+ExecStart=/usr/bin/python3 -u /opt/optolink/optolink_mqtt.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -63,16 +63,38 @@ See [docs/datapoints.md](docs/datapoints.md).
 | `scripts/optolink_mqtt.py` | MQTT bridge: reads, guarded writes of `pokoj_dzien`, knob-vs-HA conflict events |
 
 Set the port with `OPTOLINK_PORT` (default `COM10`; on a Pi use `/dev/serial/by-id/...`).
-`optolink_mqtt.py` has `PORT`, `BROKER` and credentials at the top of the file.
+`optolink_mqtt.py` is configured only through environment variables (see below).
 Only one program may use the port at a time. `pip install -r requirements.txt`.
 
-### MQTT bridge
+### MQTT bridge (Raspberry Pi + Home Assistant)
 
-- Topics: `viessmann/<name>` (state), `viessmann/set/<name>` (command),
+Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
+
+- `viessmann/<name>` state, `viessmann/set/<name>` command,
   `viessmann/policy/<name>` (`knob` = panel knob wins, default; `ha` = re-assert HA value),
-  `viessmann/event` (conflicts, write results, errors), `viessmann/status`.
-- Guards: allowed range, minimum gap between writes, max writes per hour, no automatic retry.
-- Tested only against mocks (logic), not yet on the boiler.
+  `viessmann/event` (conflicts, write results, errors), `viessmann/status` (`online`/`offline`,
+  also the MQTT last will).
+- Home Assistant MQTT discovery is published automatically: temperature sensors, mode,
+  last event, a `number` entity for the day setpoint and a `select` (knob / ha) for its policy.
+  Discovery is re-sent when HA restarts (`homeassistant/status`).
+- Guards: allowed range, minimum gap between writes, max writes per hour, no automatic retry,
+  queued writes are dropped when the serial link breaks.
+- The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
+  testing it by hand with `scripts/write_addr.py`.
+
+Install on the Pi (needs the Optolink head on USB and a Mosquitto broker with the MQTT
+integration enabled in HA):
+
+```bash
+git clone https://github.com/LukaszPP/viessmann-optolink && cd viessmann-optolink
+sudo bash deploy/install.sh
+sudo nano /etc/optolink.env      # port, broker, credentials
+sudo systemctl enable --now optolink
+journalctl -u optolink -f
+```
+
+Find the stable port name with `ls /dev/serial/by-id/`. Test the logic without hardware:
+`python tests/test_bridge.py`. The bridge is tested against mocks, not yet on the boiler.
 
 ## Safety
 
