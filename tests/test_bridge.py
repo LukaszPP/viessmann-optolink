@@ -118,7 +118,8 @@ ok(any("zapis 22 OK" in e for e in b.client.events()), "write verified by read-b
 # 3. guards
 s = fresh(); cycle.i = 0; cycle(s)
 b.request_write("pokoj_dzien", 40); ok(not b.write_q, "range high rejected")
-b.request_write("pokoj_dzien", 5); ok(not b.write_q, "range low rejected")
+b.request_write("pokoj_dzien", 4); ok(not b.write_q, "range low rejected (4)")
+b.request_write("pokoj_dzien", 5); ok(len(b.write_q) == 1, "5 (frost protection) accepted"); b.write_q.clear(); b.desired.clear()
 b.request_write("pokoj_noc", 20); ok(not b.write_q and any("wylaczony" in e for e in b.client.events()), "night disabled by default")
 b.last_write["pokoj_dzien"] = time.time(); b.request_write("pokoj_dzien", 20)
 ok(not b.write_q, "min gap enforced")

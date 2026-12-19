@@ -77,7 +77,7 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
 - Home Assistant MQTT discovery is published automatically: temperature sensors, mode,
   last event, a `number` entity for the day setpoint and a `select` (knob / ha) for its policy.
   Discovery is re-sent when HA restarts (`homeassistant/status`).
-- Guards: allowed range, minimum gap between writes, max writes per hour, no automatic retry,
+- Guards: allowed range (5-30 degC; 5 is the factory frost-protection setpoint), minimum gap between writes, max writes per hour, no automatic retry,
   queued writes are dropped when the serial link breaks.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.

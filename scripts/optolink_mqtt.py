@@ -50,8 +50,8 @@ MODES = {0x00: "tylko_cwu", 0x03: "co_cwu", 0x05: "off"}
 
 # writable setpoints: name -> (min, max, write enabled)
 SETPOINTS = {
-    "pokoj_dzien": (10, 30, True),
-    "pokoj_noc": (10, 30, WRITE_NIGHT),
+    "pokoj_dzien": (5, 30, True),
+    "pokoj_noc": (5, 30, WRITE_NIGHT),
 }
 
 MIN_GAP = 30             # s between writes of the same setpoint
