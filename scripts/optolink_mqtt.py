@@ -3,15 +3,17 @@
 Reads confirmed datapoints, publishes them to MQTT (with HA MQTT discovery) and accepts
 guarded writes of the room setpoints.
 
-Rules:
-- the panel knob has priority: if someone changes a setpoint on the panel while HA had set
-  another value, a conflict event is published (<prefix>/event) and by default the knob value
-  is accepted (policy "knob").
-- HA can always override with <prefix>/set/<name>.
-- policy "ha" (<prefix>/policy/<name> = ha): the script re-asserts the HA value, at most every
-  ENFORCE_COOLDOWN seconds.
-- writes are limited by range, minimum gap and a per-hour cap (controller memory has limited
-  write cycles). A failed write is never retried automatically.
+How setpoints work (observed on the boiler):
+The controller refreshes its parameters from the panel about every 26 s, so a value written
+over Optolink only lasts until the next refresh. To make an HA setting stick the bridge holds
+it: it keeps reading the held address and rewrites it right after the controller reverts it
+("override"). The value is volatile, so the override ends by itself (within ~26 s) when the
+bridge stops.
+- <prefix>/set/<name>      start an override with this value (guarded: range, min gap, per hour)
+- <prefix>/override/<name> ON re-asserts the last HA value, OFF returns control to the panel
+- <prefix>/policy/<name>   knob (default): turning the panel knob ends the override;
+                           ha: the override stays, the new knob value is only reported
+- hold writes have their own cap (HOLD_MAX_PER_HOUR) and are dropped after repeated failures
 
 Configuration is read from environment variables (see deploy/optolink.env.example).
 """
@@ -54,18 +56,26 @@ SETPOINTS = {
     "pokoj_noc": (5, 30, WRITE_NIGHT),
 }
 
-MIN_GAP = 30             # s between writes of the same setpoint
-MAX_PER_HOUR = 12        # writes per hour in total
-ENFORCE_COOLDOWN = 600   # s, policy "ha": how often to override the knob
+MIN_GAP = 30             # s between user writes of the same setpoint
+MAX_PER_HOUR = 12        # user writes per hour in total
+HOLD_MAX_PER_HOUR = int(os.environ.get("HOLD_MAX_PER_HOUR", "400"))  # override re-writes per hour
+HOLD_FAIL_LIMIT = 5      # consecutive failed hold writes before the override is dropped
 ENQ_TIMEOUT = 30         # s without ENQ (05) before the link is declared broken
 MISS_LIMIT = 10          # consecutive empty answers before status goes offline
 
 ADDR = {n: a for n, a, _, _ in READS}
-desired, last_seen, last_write, last_enforce = {}, {}, {}, {}
+last_seen, last_write = {}, {}
+override = {}            # name -> value HA wants held
+panel_val = {}           # name -> last value the panel itself had (what the controller reverts to)
+last_desired = {}        # name -> last value HA asked for (for override ON)
+hold_fail = {}
+hold_log = []
 policy = {n: "knob" for n in SETPOINTS}
 write_log = []
-write_q = []             # [(name, value)]
-verify = []              # [(name, value)] after a write acked with 00
+write_q = []             # [(name, value, is_hold)]
+verify = []              # [(name, value)] after a user write acked with 00
+tick = 0
+ridx = 0
 cmds = queue.Queue()
 link_ok = False
 misses = 0
@@ -126,6 +136,10 @@ def publish_discovery():
     put("sensor", "event", {"name": "Piec zdarzenie", "state_topic": f"{PFX}/event"})
     for name, (lo, hi, enabled) in SETPOINTS.items():
         label = "dzień" if name == "pokoj_dzien" else "noc"
+        put("sensor", f"raw_{name}", {
+            "name": f"Piec nastawa {label} (odczyt pieca)", "state_topic": f"{PFX}/raw/{name}",
+            "device_class": "temperature", "unit_of_measurement": "°C",
+            "state_class": "measurement"})
         if enabled:
             put("number", name, {
                 "name": f"Piec nastawa {label}", "state_topic": f"{PFX}/{name}",
@@ -135,6 +149,10 @@ def publish_discovery():
                 "name": f"Piec priorytet {label}", "options": ["knob", "ha"],
                 "state_topic": f"{PFX}/policy_state/{name}",
                 "command_topic": f"{PFX}/policy/{name}", "retain": True})
+            put("switch", f"override_{name}", {
+                "name": f"Piec nadpisanie {label}", "state_topic": f"{PFX}/override_state/{name}",
+                "command_topic": f"{PFX}/override/{name}",
+                "payload_on": "ON", "payload_off": "OFF"})
         else:
             put("sensor", name, {
                 "name": f"Piec nastawa {label}", "state_topic": f"{PFX}/{name}",
@@ -145,6 +163,8 @@ def publish_discovery():
 def publish_policies():
     for name in SETPOINTS:
         client.publish(f"{PFX}/policy_state/{name}", policy[name], retain=True)
+        client.publish(f"{PFX}/override_state/{name}",
+                       "ON" if name in override else "OFF", retain=True)
 
 
 def on_connect(c, userdata, flags, rc, props=None):
@@ -155,6 +175,7 @@ def on_connect(c, userdata, flags, rc, props=None):
         return
     c.subscribe(f"{PFX}/set/#")
     c.subscribe(f"{PFX}/policy/#")
+    c.subscribe(f"{PFX}/override/#")
     c.subscribe("homeassistant/status")
     c.publish(f"{PFX}/status", "online" if link_ok else "offline", retain=True)
     publish_discovery()
@@ -183,6 +204,16 @@ def can_write(name):
             and len(write_log) < MAX_PER_HOUR)
 
 
+def release_override(name, reason):
+    if name in override:
+        override.pop(name)
+        last_seen.pop(name, None)       # holds our own value, not the panel's
+        panel_val.pop(name, None)
+        client.publish(f"{PFX}/override_state/{name}", "OFF", retain=True)
+        event(f"{name}: nadpisanie zakonczone ({reason}), steruje panel")
+    write_q[:] = [w for w in write_q if not (w[0] == name and w[2])]
+
+
 def request_write(name, val):
     lo, hi, enabled = SETPOINTS[name]
     if not enabled:
@@ -194,18 +225,24 @@ def request_write(name, val):
     if not can_write(name):
         event(f"{name}: limit zapisow (odstep/godzina), odrzucono {val}")
         return
-    desired[name] = val
-    if last_seen.get(name) == val:
-        client.publish(f"{PFX}/desired/{name}", val, retain=True)
-        return                                  # already there, nothing to write
-    write_q[:] = [(n, v) for n, v in write_q if n != name]
-    write_q.append((name, val))
+    if name not in override:
+        ls = last_seen.get(name)
+        # last read may still be our own earlier override value, then the panel value is unknown
+        panel_val[name] = None if ls == last_desired.get(name) else ls
+        client.publish(f"{PFX}/override_state/{name}", "ON", retain=True)
+    last_desired[name] = val
+    override[name] = val
+    hold_fail[name] = 0
+    client.publish(f"{PFX}/{name}", val, retain=True)
+    write_q[:] = [w for w in write_q if w[0] != name]
+    if last_seen.get(name) != val:
+        write_q.append((name, val, False))
 
 
 def process_commands():
     while not cmds.empty():
         kind, name, payload = cmds.get()
-        if kind not in ("set", "policy"):
+        if kind not in ("set", "policy", "override"):
             continue
         if name not in SETPOINTS:
             event(f"nieznana nastawa: {name}")
@@ -219,6 +256,22 @@ def process_commands():
             else:
                 event(f"{name}: zla polityka {payload!r} (knob|ha)")
             continue
+        if kind == "override":
+            p = payload.upper()
+            if p == "OFF":
+                if name in override:
+                    release_override(name, "wylaczone z HA")
+                else:
+                    client.publish(f"{PFX}/override_state/{name}", "OFF", retain=True)
+            elif p == "ON":
+                if name in last_desired:
+                    request_write(name, last_desired[name])
+                else:
+                    event(f"{name}: brak wartosci, najpierw ustaw nastawe")
+                    client.publish(f"{PFX}/override_state/{name}", "OFF", retain=True)
+            else:
+                event(f"{name}: zla wartosc przelacznika {payload!r}")
+            continue
         try:
             val = int(float(payload))
         except ValueError:
@@ -227,20 +280,37 @@ def process_commands():
         request_write(name, val)
 
 
-def check_knob(name, v):
-    prev = last_seen.get(name)
-    last_seen[name] = v
-    d = desired.get(name)
-    if d is None or v == d:
+def queue_hold_write(name, want):
+    now = time.time()
+    hold_log[:] = [t for t in hold_log if now - t < 3600]
+    if len(hold_log) >= HOLD_MAX_PER_HOUR:
+        release_override(name, "limit zapisow przytrzymania na godzine")
         return
-    if prev is not None and v != prev:
-        event(f"pokretlo: {name} {prev} -> {v} (HA ustawilo {d})")
-    if policy[name] == "ha":
-        if time.time() - last_enforce.get(name, 0) >= ENFORCE_COOLDOWN:
-            last_enforce[name] = time.time()
-            request_write(name, d)
-    else:
-        desired.pop(name, None)                 # the knob wins
+    if not any(w[0] == name and w[2] for w in write_q):
+        write_q.append((name, want, True))
+
+
+def handle_setpoint(name, raw):
+    last_seen[name] = raw
+    client.publish(f"{PFX}/raw/{name}", raw, retain=True)
+    want = override.get(name)
+    if want is None:
+        client.publish(f"{PFX}/{name}", raw, retain=True)
+        return
+    client.publish(f"{PFX}/{name}", want, retain=True)   # show the held value
+    if raw == want:
+        return
+    pv = panel_val.get(name)
+    if pv is None:                                       # first revert: this is the panel value
+        panel_val[name] = raw
+    elif raw != pv:                                      # the panel itself changed: knob turned
+        event(f"pokretlo: {name} panel {pv} -> {raw} (HA trzyma {want})")
+        panel_val[name] = raw
+        if policy[name] == "knob":
+            release_override(name, "pokretlo ma priorytet")
+            client.publish(f"{PFX}/{name}", raw, retain=True)
+            return
+    queue_hold_write(name, want)                          # controller reverted: put it back
 
 
 def telegram(ser, frame, wait=0.4):
@@ -271,41 +341,58 @@ def do_read(ser, name):
         client.publish(f"{PFX}/tryb",
                        MODES.get(raw, f"nieznany_{raw:02X}"), retain=True)
         return raw
+    if name in SETPOINTS:
+        handle_setpoint(name, raw)
+        return raw
     v = int.from_bytes(r, "big", signed=signed) / div
     client.publish(f"{PFX}/{name}", int(v) if div == 1 else v, retain=True)
-    if name in SETPOINTS:
-        check_knob(name, raw)
     return raw
 
 
-def loop(ser):
-    i = 0
-    while True:
-        process_commands()
-        if write_q:
-            name, val = write_q.pop(0)
-            r = telegram(ser, bytes([0x01, 0xC8, ADDR[name], 0x01, val, 0x04]), 0.3)
-            now = time.time()
+def step(ser):
+    """One telegram: a queued write, a verify read, a held-address read or a normal read."""
+    global tick, ridx
+    process_commands()
+    if write_q:
+        name, val, hold = write_q.pop(0)
+        r = telegram(ser, bytes([0x01, 0xC8, ADDR[name], 0x01, val, 0x04]), 0.3)
+        now = time.time()
+        if hold:
+            hold_log.append(now)
+        else:
             last_write[name] = now
             write_log.append(now)
-            if r == b"\x00":
+        if r == b"\x00":
+            hold_fail[name] = 0
+            if not hold:
                 verify.append((name, val))
-            else:
-                desired.pop(name, None)
-                event(f"{name}: zapis {val} nieudany, odpowiedz={r.hex() or 'brak'}")
-            continue
-        if verify:
-            name, val = verify.pop(0)
-            v = do_read(ser, name)
-            if v == val:
-                event(f"{name}: zapis {val} OK (potwierdzony odczytem)")
-                client.publish(f"{PFX}/desired/{name}", val, retain=True)
-            else:
-                desired.pop(name, None)
-                event(f"{name}: po zapisie odczyt={v}, oczekiwano {val}")
-            continue
-        do_read(ser, READS[i % len(READS)][0])
-        i += 1
+        elif hold:
+            hold_fail[name] = hold_fail.get(name, 0) + 1
+            if hold_fail[name] >= HOLD_FAIL_LIMIT:
+                release_override(name, "zapisy odrzucane przez piec")
+        else:
+            release_override(name, f"zapis {val} nieudany, odpowiedz={r.hex() or 'brak'}")
+        return
+    if verify:
+        name, val = verify.pop(0)
+        v = do_read(ser, name)
+        if v == val:
+            event(f"{name}: zapis {val} OK (potwierdzony odczytem)")
+        else:
+            event(f"{name}: po zapisie odczyt={v}, oczekiwano {val} (piec mogl odswiezyc)")
+        return
+    tick += 1
+    if override and tick % 2 == 0:
+        names = sorted(override)
+        do_read(ser, names[(tick // 2) % len(names)])
+    else:
+        do_read(ser, READS[ridx % len(READS)][0])
+        ridx += 1
+
+
+def loop(ser):
+    while True:
+        step(ser)
 
 
 def run():

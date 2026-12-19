@@ -69,19 +69,34 @@ Only one program may use the port at a time. `pip install -r requirements.txt`.
 
 ### MQTT bridge (Raspberry Pi + Home Assistant)
 
+**Observed:** the controller refreshes its parameters from the panel about every 26 s, so a value
+written over Optolink only lasts until the next refresh (measured with `scripts/watch_addr.py`;
+the day/night setpoints and C.O. max all behave like this, and none of the address spaces
+`AE`, `9E`, `C5`, `43`, `33` holds a persistent copy). The real store is in the panel.
+So the bridge *holds* a value set from HA: it reads the held address every ~2.4 s and rewrites
+it right after the controller reverts it. The value is volatile, so when the bridge stops the
+override ends by itself within ~26 s and the panel is in charge again.
+
 Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
 
-- `viessmann/<name>` state, `viessmann/set/<name>` command,
-  `viessmann/policy/<name>` (`knob` = panel knob wins, default; `ha` = re-assert HA value),
-  `viessmann/event` (conflicts, write results, errors), `viessmann/status` (`online`/`offline`,
-  also the MQTT last will).
+- `viessmann/<name>` state (the held value while an override is active),
+  `viessmann/raw/<name>` what the boiler actually reports,
+  `viessmann/set/<name>` command (starts an override),
+  `viessmann/override/<name>` `ON` re-asserts the last HA value, `OFF` returns control to the panel,
+  `viessmann/policy/<name>` `knob` (default: turning the panel knob ends the override) or
+  `ha` (the override stays, the new knob value is only reported),
+  `viessmann/event`, `viessmann/status` (`online`/`offline`, also the MQTT last will).
 - Home Assistant MQTT discovery is published automatically: temperature sensors, mode,
-  last event, a `number` entity for the day setpoint and a `select` (knob / ha) for its policy.
-  Discovery is re-sent when HA restarts (`homeassistant/status`).
-- Guards: allowed range (5-30 degC; 5 is the factory frost-protection setpoint), minimum gap between writes, max writes per hour, no automatic retry,
-  queued writes are dropped when the serial link breaks.
+  last event, and for the day setpoint a `number`, a `select` (knob / ha), an override `switch`
+  and a "boiler reading" sensor. Set the HA MQTT discovery prefix to `homeassistant`.
+- Guards: allowed range (5-30 degC; 5 is the factory frost-protection setpoint), minimum gap
+  and hourly cap for user writes, a separate hourly cap for hold re-writes
+  (`HOLD_MAX_PER_HOUR`, default 400), the override is dropped after 5 consecutive failed hold
+  writes, queued writes are dropped when the serial link breaks.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.
+- Hold re-writes assume the written area is RAM (the values vanish without any write, so they
+  are very likely not flash). This is not proven.
 
 Install on the Pi (needs the Optolink head on USB and a Mosquitto broker with the MQTT
 integration enabled in HA):
