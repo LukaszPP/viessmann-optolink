@@ -39,16 +39,22 @@ See [docs/datapoints.md](docs/datapoints.md).
 
 ## Writing
 
-- `53` (room setpoint, day) was written `26 -> 27 -> 26` and `26 -> 6 -> 27`: read-back matched
-  every time; at 6 the burner switched off, at 27 it started again after a while.
-- The panel does **not** display values written over Optolink (the knob shows its own copy),
-  and turning the knob overwrites them.
-- Not verified: write to `54`, `5C`, `51`, `56`.
+- Write frame: `01 C8 ADDR 01 VAL 04`, the controller acknowledges with `00`.
+- **Written values are volatile.** The controller refreshes its parameters from the panel about
+  every 26 s, so a value written over Optolink only lasts until the next refresh (measured with
+  `scripts/watch_addr.py` on `53`, `54` and `56`). While it lasts, the controller uses it:
+  writing 6 to `53` switched the burner off, 27 started it again.
+- The panel does **not** display written values and the knob value is what the controller
+  returns to. Nothing in `AE`, `9E`, `C5`, `43` or `33` holds a persistent copy of the setpoints
+  (scans in [data/](data/); `43` and `33` do not answer at all): the real store is in the panel.
+- To make a value stick, the bridge holds it (re-writes right after each refresh). Verified on the
+  boiler for `53` (day) and `54` (night): hold works, releasing it returns to the panel value
+  within ~30 s, `knob` and `ha` policies behave as described below.
+- `56` (C.O. max) was written and reverts the same way. Not tested: `5C`, `51`.
 - esphome_vitohome's notes state that on GWG only EEPROM/BE types are writable and that the
   position of the `04` byte in write frames is unconfirmed. On this unit physical write
-  (`C8`) with `04` last worked, and the EEPROM block `00-3F` holds no setpoints (scans in
-  [data/](data/)): `AE` reads are static, `9E` returns `FF` everywhere.
-- Writes land in controller memory with a limited number of cycles. Never write in a loop.
+  (`C8`) with `04` last works.
+- Hold re-writes assume the written area is RAM (values vanish without any write). Not proven.
 
 ## Scripts
 

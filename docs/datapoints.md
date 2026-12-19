@@ -9,11 +9,11 @@ Status: **confirmed** = compared against the panel (usually several values),
 | `70` | boiler temperature, actual | /2 | confirmed (tracked panel while heating and cooling) |
 | `42` | DHW temperature, actual | /2 | read ok (stayed at 52 C for a long time, never seen moving) |
 | `5C` | DHW setpoint | /2 (`66` = 51 C) | confirmed |
-| `53` | room setpoint, day | integer C | confirmed, **write verified** |
-| `54` | room setpoint, night | integer C | confirmed read, write untested |
+| `53` | room setpoint, day | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
+| `54` | room setpoint, night | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
 | `65` | heating curve slope | /10 (`0E` = 1.4) | confirmed |
 | `64` | heating curve shift | signed | confirmed (0) |
-| `56` | max boiler (CH) temperature | integer C | confirmed (76, 75, 74), write untested |
+| `56` | max boiler (CH) temperature | integer C | confirmed (76, 75, 74), write works but is volatile (reverts in ~26 s) |
 | `51` | operating mode | `03` heating+DHW, `00` DHW only, `05` off | one observation per mode |
 | `69`, `71` | calculated flow setpoint | /2 | hypothesis: follows room setpoints and curve (fell from 66 to 33 C when day/night were set to 11/10, to 20 C in DHW-only/off) |
 | `22` | "burner status" per vito.xml | - | **no**: `00` both with burner running and off, `02` in other states |
