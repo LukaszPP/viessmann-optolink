@@ -66,6 +66,7 @@ See [docs/datapoints.md](docs/datapoints.md).
 | `scripts/scan_range.py` | scan an address range into CSV |
 | `scripts/diff_scans.py` | diff two scans, or two baselines plus one changed scan |
 | `scripts/write_addr.py` | careful single write (dry run by default) |
+| `scripts/burner_diff.py` | from two OFF and two ON scans, lists addresses that follow the burner state |
 | `scripts/watch_addr.py` | poll addresses over time, optionally after one write (shows when the controller reverts a value) |
 | `scripts/optolink_mqtt.py` | MQTT bridge: reads, guarded writes of `pokoj_dzien`, knob-vs-HA conflict events |
 
