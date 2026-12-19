@@ -81,7 +81,7 @@ def fresh(mem=None):
     while not b.cmds.empty():
         b.cmds.get()
     m = {a: 0 for _, a, _, _ in b.READS}
-    m.update({0x6F: 0xFC, 0x70: 85, 0x53: 26, 0x54: 21, 0x65: 14, 0x51: 3})
+    m.update({0x6F: 0xFC, 0x70: 85, 0x53: 26, 0x54: 21, 0x65: 14, 0x51: 3, 0x27: 2})
     m.update(mem or {})
     return FakeBoiler(m)
 
@@ -106,6 +106,9 @@ ok(b.client.last("viessmann/krzywa_nachylenie") == 1.4, "slope /10")
 ok(b.client.last("viessmann/pokoj_dzien") == 26, "day setpoint integer")
 ok(b.client.last("viessmann/tryb") == "co_cwu", "mode decoded")
 ok(b.client.last("viessmann/status") == "online", "link online")
+ok(b.client.last("viessmann/palnik") == "ON" and b.client.last("viessmann/stan_palnika") == "02", "burner ON from byte 27")
+s.mem[0x27] = 0; run(s, 12)
+ok(b.client.last("viessmann/palnik") == "OFF", "burner OFF from byte 27")
 
 # 2. HA write starts an override that survives controller refreshes
 s = fresh(); run(s, 12)
@@ -204,7 +207,7 @@ c = FakeClient(); b.client = c; b.publish_discovery()
 cfgs = [json.loads(p) for t, p in c.pub if t.startswith("homeassistant/")]
 ids = [x["unique_id"] for x in cfgs]
 ok(len(ids) == len(set(ids)) and len(ids) >= 14, f"discovery: {len(ids)} unique entities")
-for comp in ("number", "select", "switch"):
+for comp in ("number", "select", "switch", "binary_sensor"):
     ok(any(t.startswith(f"homeassistant/{comp}/") for t, _ in c.pub), f"{comp} entity published")
 
 # 11. ENQ timeout raises

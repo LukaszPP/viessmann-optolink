@@ -47,6 +47,7 @@ READS = [
     ("krzywa_przesuniecie", 0x64, True, 1),
     ("co_max", 0x56, False, 1),
     ("tryb_kod", 0x51, False, 1),
+    ("stan_palnika", 0x27, False, 1),   # 00 = burner off, bit 02 set = burner running (observed)
 ]
 MODES = {0x00: "tylko_cwu", 0x03: "co_cwu", 0x05: "off"}
 
@@ -133,6 +134,12 @@ def publish_discovery():
             cfg.update(device_class=dclass, unit_of_measurement="°C")
         put("sensor", key, cfg)
     put("sensor", "tryb", {"name": "Piec tryb pracy", "state_topic": f"{PFX}/tryb"})
+    put("binary_sensor", "palnik", {"name": "Piec palnik", "state_topic": f"{PFX}/palnik",
+                                    "device_class": "running",
+                                    "payload_on": "ON", "payload_off": "OFF"})
+    put("sensor", "stan_palnika", {"name": "Piec stan palnika (bajt 27)",
+                                   "state_topic": f"{PFX}/stan_palnika",
+                                   "entity_category": "diagnostic"})
     put("sensor", "event", {"name": "Piec zdarzenie", "state_topic": f"{PFX}/event"})
     for name, (lo, hi, enabled) in SETPOINTS.items():
         label = "dzień" if name == "pokoj_dzien" else "noc"
@@ -337,6 +344,10 @@ def do_read(ser, name):
     misses = 0
     set_link(True)
     raw = r[0]
+    if name == "stan_palnika":
+        client.publish(f"{PFX}/palnik", "ON" if raw & 0x02 else "OFF", retain=True)
+        client.publish(f"{PFX}/stan_palnika", f"{raw:02X}", retain=True)
+        return raw
     if name == "tryb_kod":
         client.publish(f"{PFX}/tryb",
                        MODES.get(raw, f"nieznany_{raw:02X}"), retain=True)

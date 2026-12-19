@@ -35,3 +35,20 @@ rows marked confirmed were checked on this boiler.
 - `eeprom_AE_00-3F_coMax74.csv`: same block with C.O. max 74; identical to the 75 scan,
   i.e. the block does not contain that setting.
 - `be_9E_full.csv`: `9E` scan, all `FF`.
+
+## Burner status (found with burner_diff.py and a live watch)
+
+| addr | OFF | ON | note |
+| --- | --- | --- | --- |
+| `27` | `00` | `02` | **used as burner status** (bit 02) |
+| `23` | `20` | `24` | flips together with `27` |
+| `28`, `3D` | `04` | `02` | same event |
+| `73` | `04` | `05` | same event |
+| `98` | `FB` | `FD` | same event |
+| `77` | pulses `00`/`04` | pulses | not a status, ignore |
+
+All six flipped within the same ~10 s window, about 10-18 s after the burner was heard switching
+off (post-purge), so they look like one operating-state value mirrored in several places.
+Burner modulation (power) is not in these bytes. Still to check: the ignition phases
+(fan, spark, flame) and DHW-only operation.
+
