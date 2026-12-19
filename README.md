@@ -9,7 +9,7 @@ with care and start read-only.
 
 ## Hardware
 
-- DIY optical head: 940 nm IR LED + daylight-filtered phototransistor, magnet ring, light-tight
+- Genuine Viessmann Optolink cable or DIY optical head: 940 nm IR LED + daylight-filtered phototransistor, 3d printed holder, light-tight
   divider between LED and phototransistor, on a 3.3 V USB-UART adapter.
 - Serial: **4800 baud, 8 data bits, even parity, 2 stop bits**.
 - Reference circuit (no inversion needed): phototransistor collector -> RX with a 4.7-10 kOhm
