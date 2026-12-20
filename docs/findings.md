@@ -273,7 +273,13 @@ heating the tank is still to be checked.
   - `AC` is a pulse (`01` every ~17.7 s: 16.6, 34.5, 51.9, 69.7, ...), `25` bit `20` is a pulse
     (every ~35 s: 22.7, 58.0, 93.2, 128.4, 163.7), `26` bit `40` is a rare pulse (34.5 and 145.9 s).
     All three are unrelated to party; the party scan only caught them by chance.
-  - Not tested yet: whether a write to `26` is accepted and kept (see below).
+  - **Write test** (`watch_addr.py 150 CB 26,71,27,55 --write 26 4`, party off): the write was
+    acknowledged (`ack=00`) but the first read after it (~1.5 s later) already gave `26` = 00, and
+    it stayed 00 (apart from the pulse bit `40`). So `26` is a status recomputed by the controller
+    within seconds (much faster than the 26 s panel refresh): a write is not kept. The test was not
+    run from an idle boiler (`71` = 96 and `27` = 02 already before the write, so heating was
+    already on), so a reaction of the burner could not have been seen anyway. `55` read `18`
+    (24 degC): the party temperature set on the panel stays after party ends.
 
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
