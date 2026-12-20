@@ -90,6 +90,9 @@ session: the burner is cut about every 70 s on average and relights after ~4 s (
 duty). Combine it with `OVERRIDE_MAX_MIN` so that the override cannot stay on by accident. It is not
 meant as a permanent mode (about 50 burner starts per hour).
 
+Next idea, not tried yet: the boiler's own external-demand contact (`X4.1-X4.2`, codings `011`, `027`,
+`0A2`), see [docs/external-demand-plan.md](docs/external-demand-plan.md).
+
 See [docs/home-assistant.md](docs/home-assistant.md) for dashboard cards and scripts (pre-heat, cancel,
 warning while an override is on).
 
