@@ -54,11 +54,6 @@ See [docs/datapoints.md](docs/datapoints.md).
 - esphome_vitohome's notes state that on GWG only EEPROM/BE types are writable and that the
   position of the `04` byte in write frames is unconfirmed. On this unit physical write
   (`C8`) with `04` last works.
-- Burner short-cycle guard: raising a setpoint from a very low panel value (e.g. knob at 6 and
-  HA at 22) can make the burner start and abort every ~26 s, because for a moment after each
-  refresh the controller sees "no demand". If the burner status changes `CYCLE_LIMIT` (6) times
-  within `CYCLE_WINDOW` (300 s) while an override is active, all overrides are released.
-  Prefer a moderate panel value (the knob as the "reduced" level) when you heat remotely.
 - Hold re-writes assume the written area is RAM (values vanish without any write). Not proven.
 
 ## Scripts
