@@ -79,6 +79,9 @@ session: the burner is cut about every 70 s on average and relights after ~4 s (
 duty). Combine it with `OVERRIDE_MAX_MIN` so that the override cannot stay on by accident. It is not
 meant as a permanent mode (about 50 burner starts per hour).
 
+See [docs/home-assistant.md](docs/home-assistant.md) for dashboard cards and scripts (pre-heat, cancel,
+warning while an override is on).
+
 ## Scripts
 
 | Script | Purpose |
@@ -129,8 +132,9 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
 - `HOLD_FAST=1` (experimental, default off): writes on 18 of every 20 telegrams (gap after a panel
   refresh about 0.6 s on average, up to 1.2 s) instead of every second one. Shutdowns happen when the
   controller recalculates inside that gap, so a shorter gap makes them rarer but not impossible.
-  Sensor readings refresh much more slowly while it runs (burner status about every 48 s, boiler
-  temperature about every 96 s, every other sensor only about every 15 minutes). Consider `CYCLE_LIMIT=10` so that an occasional cut does not
+  Sensor readings refresh much more slowly while it runs (burner status about every 48 s, panel room
+  temperature about every 96 s, boiler temperature about every 3 min, every other sensor only about
+  every 15 minutes). Consider `CYCLE_LIMIT=10` so that an occasional cut does not
   release the override. The burner status byte `27` lags the real burner by ~10 s, so cuts of
   a few seconds are **not visible** in it (and not to the cycle guard): count them by ear.
 - `OVERRIDE_MAX_MIN=N` releases every override automatically after N minutes (default 0 = off),

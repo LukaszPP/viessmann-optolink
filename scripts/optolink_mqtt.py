@@ -53,6 +53,7 @@ READS = [
     ("co_max", 0x56, False, 1),
     ("tryb_kod", 0x51, False, 1),
     ("stan_palnika", 0x27, False, 1),   # 00 = burner off, bit 02 set = burner running (observed)
+    ("temp_pokoj", 0x67, False, 8),     # panel room temperature = (raw + 39) / 8 degC; FF = out of range
 ]
 MODES = {0x00: "tylko_cwu", 0x03: "co_cwu", 0x05: "off"}
 
@@ -106,6 +107,7 @@ DEVICE = {
 SENSORS = [
     ("temp_zewnetrzna", "temperatura zewnętrzna", "temperature"),
     ("temp_kociol", "temperatura kotła", "temperature"),
+    ("temp_pokoj", "temperatura pomieszczenia", "temperature"),
     ("temp_cwu", "temperatura CWU", "temperature"),
     ("cwu_zadana", "CWU zadana", "temperature"),
     ("co_max", "C.O. maksymalna", "temperature"),
@@ -395,6 +397,11 @@ def do_read(ser, name):
     if name in SETPOINTS:
         handle_setpoint(name, raw)
         return raw
+    if name == "temp_pokoj":
+        if raw == 0xFF:                 # sensor out of range (above ~40 degC)
+            return raw
+        client.publish(f"{PFX}/{name}", round((raw + 39) / 8, 1), retain=True)
+        return raw
     v = int.from_bytes(r, "big", signed=signed) / div
     client.publish(f"{PFX}/{name}", int(v) if div == 1 else v, retain=True)
     return raw
@@ -473,13 +480,15 @@ def step(ser):
             do_read(ser, names[rdx % len(names)])
             rdx += 1
         elif pos == 19:
-            # about every 24 s one read, in turn: burner status, boiler temperature, burner status,
-            # next sensor of the rotation (so the boiler temperature updates about every 96 s)
+            # about every 24 s one read, 8 in turn: burner status on 4 of 8, room temperature on 2,
+            # boiler temperature on 1, the next sensor of the rotation on 1
             fast_tick += 1
-            k = fast_tick % 4
-            if k == 1:
-                do_read(ser, "temp_kociol")
+            k = fast_tick % 8
+            if k in (1, 5):
+                do_read(ser, "temp_pokoj")
             elif k == 3:
+                do_read(ser, "temp_kociol")
+            elif k == 7:
                 do_read(ser, READS[ridx_next()][0])
             else:
                 do_read(ser, "stan_palnika")

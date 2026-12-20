@@ -207,6 +207,12 @@ b.override_since["pokoj_dzien"] = time.time() - 120; run(s, 3)
 ok("pokoj_dzien" not in b.override and any("limit czasu" in e for e in b.client.events()), "override released after OVERRIDE_MAX_MIN")
 b.OVERRIDE_MAX_MIN = 0
 
+# 6b4. panel room temperature sensor (67): (raw + 39) / 8
+s = fresh(); run(s, 12)
+s.mem[0x67] = 0x80; b.do_read(s, "temp_pokoj")
+ok(b.client.last("viessmann/temp_pokoj") == 20.9, "room temperature from 67 (0x80 -> 20.9)")
+s.mem[0x67] = 0xFF; b.do_read(s, "temp_pokoj")
+ok(b.client.last("viessmann/temp_pokoj") == 20.9, "out-of-range room temperature (FF) is not published")
 # 6c. burner short-cycling releases the override
 s = fresh(); run(s, 12)
 b.request_write("pokoj_dzien", 10); run(s, 4)
