@@ -231,6 +231,11 @@ heating the tank is still to be checked.
   normal room temperature or after 8 h at the latest, or by pressing the key again. If that holds
   on this panel, party would be a controller-native way to heat while the knob stays at 6. To find
   the flag: press the party key on the panel and watch / scan `CB` for what changes (no write needed).
+  Hypothesis from the owner: the knobs are potentiometers (analog, read again at every refresh, so
+  a written value is overwritten), while party is a button, i.e. a latched state. Two cases: the
+  state is kept in the controller (a write would persist until the 8 h limit or the next switch) or
+  in the panel (a write would be reverted at the next refresh, like `53`). A write test on the flag
+  address decides.
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
 - Vitoconnect 100 does not detect this boiler (cause unknown: controller type or cable).
