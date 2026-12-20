@@ -473,9 +473,13 @@ def step(ser):
             do_read(ser, names[rdx % len(names)])
             rdx += 1
         elif pos == 19:
-            # burner status 3 of 4 times (about every 32 s), a sensor in turn every 4th time
+            # about every 24 s one read, in turn: burner status, boiler temperature, burner status,
+            # next sensor of the rotation (so the boiler temperature updates about every 96 s)
             fast_tick += 1
-            if fast_tick % 4 == 0:
+            k = fast_tick % 4
+            if k == 1:
+                do_read(ser, "temp_kociol")
+            elif k == 3:
                 do_read(ser, READS[ridx_next()][0])
             else:
                 do_read(ser, "stan_palnika")

@@ -124,8 +124,8 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
 - `HOLD_FAST=1` (experimental, default off): writes on 18 of every 20 telegrams (gap after a panel
   refresh about 0.6 s on average, up to 1.2 s) instead of every second one. Shutdowns happen when the
   controller recalculates inside that gap, so a shorter gap makes them rarer but not impossible.
-  Sensor readings refresh much more slowly while it runs (burner status about every 32 s, one
-  other sensor about every 96 s). Consider `CYCLE_LIMIT=10` so that an occasional cut does not
+  Sensor readings refresh much more slowly while it runs (burner status about every 48 s, boiler
+  temperature about every 96 s, every other sensor only about every 15 minutes). Consider `CYCLE_LIMIT=10` so that an occasional cut does not
   release the override. The burner status byte `27` lags the real burner by ~10 s, so cuts of
   a few seconds are **not visible** in it (and not to the cycle guard): count them by ear.
 - `OVERRIDE_MAX_MIN=N` releases every override automatically after N minutes (default 0 = off),
