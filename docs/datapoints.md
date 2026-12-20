@@ -14,7 +14,7 @@ Status: **confirmed** = compared against the panel (usually several values),
 | `65` | heating curve slope | /10 (`0E` = 1.4) | confirmed |
 | `64` | heating curve shift | signed | confirmed (0) |
 | `56` | max boiler (CH) temperature | integer C | confirmed (76, 75, 74), write works but is volatile (reverts in ~26 s) |
-| `51` | operating mode | `03` heating+DHW, `00` DHW only, `05` off | one observation per mode |
+| `51` | operating mode | `03` heating+DHW, `00` DHW only (seen twice), `05` off | confirmed against the panel mode; write persistence not tested |
 | `69`, `71` | calculated flow setpoint | /2 | hypothesis: follows room setpoints and curve (fell from 66 to 33 C when day/night were set to 11/10, to 20 C in DHW-only/off) |
 | `22` | "burner status" per vito.xml | - | **no**: `00` both with burner running and off, `02` in other states |
 | `44` | return temperature per vito.xml | - | **no**: always `FF` (probably no sensor) |
@@ -22,6 +22,9 @@ Status: **confirmed** = compared against the panel (usually several values),
 | `B0` | pump speed per vito.xml | - | read ok (`31`), unit unknown |
 | `3F` | error history entry 1 per vito.xml | - | read ok (`00`), encoding unknown |
 | `41`, `63` | circuit M2 flow | /2 | `00`, circuit not present |
+
+Not found: the **room temperature measured by the panel** has no entry for this device in the
+community file and no address is known yet (see [findings.md](findings.md#6-open-questions-and-ideas)).
 
 Names and scales come from the community `vito.xml` for device ID 2053 (vcontrold); only the
 rows marked confirmed were checked on this boiler.

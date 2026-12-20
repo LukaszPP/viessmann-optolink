@@ -5,7 +5,14 @@ protocol GWG, device `GWG_VBEM`, ID `2053`) using a DIY Optolink head, Python an
 (Home Assistant). No cloud, no ESP needed.
 
 Everything below was verified on **one** boiler unless marked otherwise. Treat other units
-with care and start read-only.
+with care and start read-only. Measurements, the experiment log and the open questions are in
+[docs/findings.md](docs/findings.md).
+
+**Short version of what works and what does not:** read-out, writes (volatile, held by the
+bridge), HA control with the panel knob in charge, and burner status work. A remote raise
+only keeps the burner running while the house is colder than the knob value, so "panel at
+frost protection, heat remotely" does **not** work (see
+[Known limitation](#known-limitation-remote-heating-with-the-knob-at-frost-protection)).
 
 ## Hardware
 
@@ -56,6 +63,17 @@ See [docs/datapoints.md](docs/datapoints.md).
   (`C8`) with `04` last works.
 - Hold re-writes assume the written area is RAM (values vanish without any write). Not proven.
 
+## Known limitation: remote heating with the knob at frost protection
+
+Wanted: panel knob at 6/6 while away, raise the room setpoint from HA (e.g. 22) before
+arriving. Measured on the boiler: with knob 6 and a held override of 22 the burner starts and
+stops every 10-30 s (random, not tied to the 26 s refresh), also with `HOLD_FAST=1`. With knob 16
+or 15 and the house at 14.5-15 degC the burner runs steadily; at knob 15 it went out when the
+house reached 15 degC. Hypothesis: the burner is requested only while the setpoint the controller
+sees is above the room temperature, so the knob acts as a ceiling for the override. Details,
+the table of runs and the options are in [docs/findings.md](docs/findings.md). Lowering a
+setpoint from HA below the knob works fine.
+
 ## Scripts
 
 | Script | Purpose |
@@ -68,7 +86,7 @@ See [docs/datapoints.md](docs/datapoints.md).
 | `scripts/write_addr.py` | careful single write (dry run by default) |
 | `scripts/burner_diff.py` | from two OFF and two ON scans, lists addresses that follow the burner state |
 | `scripts/watch_addr.py` | poll addresses over time, optionally after one write (shows when the controller reverts a value) |
-| `scripts/optolink_mqtt.py` | MQTT bridge: reads, guarded writes of `pokoj_dzien`, knob-vs-HA conflict events |
+| `scripts/optolink_mqtt.py` | MQTT bridge: reads, guarded writes of the day (and optionally night) setpoint with hold, knob-vs-HA conflict events, burner short-cycle guard |
 
 Set the port with `OPTOLINK_PORT` (default `COM10`; on a Pi use `/dev/serial/by-id/...`).
 `optolink_mqtt.py` is configured only through environment variables (see below).
@@ -81,8 +99,8 @@ written over Optolink only lasts until the next refresh (measured with `scripts/
 the day/night setpoints and C.O. max all behave like this, and none of the address spaces
 `AE`, `9E`, `C5`, `43`, `33` holds a persistent copy). The real store is in the panel.
 So the bridge *holds* a value set from HA: while an override is active it re-writes the held
-value every ~2.4 s (so the gap in which the controller sees the panel value is only 1-2 s) and
-reads it back in between to notice knob changes (a knob turn is therefore detected with some
+value every ~2.4 s (every ~1.2 s with `HOLD_FAST=1`, so the gap in which the controller sees the
+panel value is only 1-2 s) and reads it back in between to notice knob changes (a knob turn is therefore detected with some
 delay, typically within a minute or two). The value is volatile, so when the bridge stops the
 override ends by itself within ~26 s and the panel is in charge again.
 
@@ -100,15 +118,18 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
   and a "boiler reading" sensor. Set the HA MQTT discovery prefix to `homeassistant`.
 - Guards: allowed range (5-30 degC; 5 is the factory frost-protection setpoint), minimum gap
   and hourly cap for user writes, a separate hourly cap for hold re-writes
-  (`HOLD_MAX_PER_HOUR`, default 2000, about 1500 writes per hour per override), the override is dropped after 5 consecutive failed hold
-  writes, queued writes are dropped when the serial link breaks.
+  (`HOLD_MAX_PER_HOUR`, default 2000, or 3000 with `HOLD_FAST`; a normal hold needs about 1500
+  writes per hour), the override is dropped after 5 consecutive failed hold writes, queued writes
+  are dropped when the serial link breaks.
+- `HOLD_FAST=1` (experimental, default off): re-write every ~1.2 s instead of ~2.4 s. It did not
+  fix the cycling described above; sensor readings refresh more slowly while it runs.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.
-- Burner short-cycle guard: raising a setpoint from a very low panel value (e.g. knob at 6 and
-  HA at 22) can make the burner start and abort every ~26 s, because for a moment after each
-  refresh the controller sees "no demand". If the burner status changes `CYCLE_LIMIT` (6) times
-  within `CYCLE_WINDOW` (300 s) while an override is active, all overrides are released.
-  Prefer a moderate panel value (the knob as the "reduced" level) when you heat remotely.
+- Burner short-cycle guard: raising a setpoint far above a low panel value (e.g. knob at 6 and
+  HA at 22) makes the burner start and stop every 10-30 s (see the known limitation above). If
+  the burner status changes `CYCLE_LIMIT` (6) times within `CYCLE_WINDOW` (300 s) while an
+  override is active, all overrides are released and the panel is in charge again. Keep the
+  knob at or above the level you want to reach when you heat remotely.
 - Hold re-writes assume the written area is RAM (the values vanish without any write, so they
   are very likely not flash). This is not proven.
 
@@ -124,7 +145,11 @@ journalctl -u optolink -f
 ```
 
 Find the stable port name with `ls /dev/serial/by-id/`. Test the logic without hardware:
-`python tests/test_bridge.py`. The bridge is tested against mocks, not yet on the boiler.
+`python tests/test_bridge.py`. The logic is tested against mocks, and the setpoint write/hold,
+the `knob`/`ha` policies and the burner guard were verified on the boiler. Settings in
+`/etc/optolink.env`: `OPTOLINK_PORT`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`,
+`MQTT_PREFIX`, `WRITE_NIGHT`, `HOLD_MAX_PER_HOUR`, `HOLD_FAST`, `CYCLE_LIMIT`, `CYCLE_WINDOW`.
+After editing the file restart the service (`sudo systemctl restart optolink`).
 
 ## Safety
 
