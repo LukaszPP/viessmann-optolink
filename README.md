@@ -74,6 +74,11 @@ sees is above the room temperature, so the knob acts as a ceiling for the overri
 the table of runs and the options are in [docs/findings.md](docs/findings.md). Lowering a
 setpoint from HA below the knob works fine.
 
+With the final `HOLD_FAST` the cycling at knob 6 becomes tolerable for a short "heat before arrival"
+session: the burner is cut about every 70 s on average and relights after ~4 s (about 94% heating
+duty). Combine it with `OVERRIDE_MAX_MIN` so that the override cannot stay on by accident. It is not
+meant as a permanent mode (about 50 burner starts per hour).
+
 ## Scripts
 
 | Script | Purpose |

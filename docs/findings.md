@@ -97,6 +97,11 @@ every ~24-26 s (rows marked revert):
   cycles before. No "short cycles" event, because fewer than 10 status changes fit in 300 s and
   because `27` is polled only every ~32 s and lags the real burner, so cuts of 4-5 s are mostly
   invisible in it.
+- Measured later with the final `HOLD_FAST` (knob 6, override 22, house 17 degC, boiler 31 degC,
+  so not thermal cycling): burner on for 1:46, 0:30, 0:50, 1:15, 1:40, each cut followed by a relight
+  after about 4 s (by ear). Mean ~70 s between cuts, random 30-106 s; about 94% heating duty
+  and roughly 50 cuts per hour. A cut is probably a single regulation stop, not a full lockout.
+  An earlier stretch of the same test had cuts every ~30 s (small samples, rate varies).
 - Reading `27` lags the real burner event by ~10 s, and after a cut the burner needs ~12-15 s
   before it restarts (fan sequence), so every hit costs about that long without heat.
 - Consequence: the shorter the window, the fewer the shutdowns, but it cannot reach zero because at
