@@ -221,6 +221,16 @@ heating the tank is still to be checked.
   only has a read-only state bit in xram `00` ("external operating mode switching"). Unplugging
   the panel is unexplored and may leave the boiler in an emergency mode or with a fault. Probing
   unknown command bytes without documentation is not recommended.
+- **Open lead: party mode (Partybetrieb).** `vito.xml` has no priority/mute address for device 2053
+  (142 commands checked; the only related one is the read-only xram `00` bit 0). It does list party
+  (`2303`, `setBetriebPartyM1` exists) and economy (`2302`) modes and a party setpoint (`2308`), but
+  without a GWG address for this device. The virtual addresses `2306/2307/2308` map to `53/54/55`
+  for the first two, so `55` (20 degC in every scan) is probably the party setpoint (hypothesis,
+  from the ordering only). The Vitotronic 200 user manual describes party mode as heating to a
+  separate, individually set party temperature (not the knob value), ended by the next switch to
+  normal room temperature or after 8 h at the latest, or by pressing the key again. If that holds
+  on this panel, party would be a controller-native way to heat while the knob stays at 6. To find
+  the flag: press the party key on the panel and watch / scan `CB` for what changes (no write needed).
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
 - Vitoconnect 100 does not detect this boiler (cause unknown: controller type or cable).
