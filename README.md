@@ -124,8 +124,12 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
 - `HOLD_FAST=1` (experimental, default off): writes on 18 of every 20 telegrams (gap after a panel
   refresh about 0.6 s on average, up to 1.2 s) instead of every second one. Shutdowns happen when the
   controller recalculates inside that gap, so a shorter gap makes them rarer but not impossible.
-  Sensor readings refresh much more slowly while it runs. Consider `CYCLE_LIMIT=10` so that an
-  occasional cut does not release the override.
+  Sensor readings refresh much more slowly while it runs (burner status about every 32 s, one
+  other sensor about every 96 s). Consider `CYCLE_LIMIT=10` so that an occasional cut does not
+  release the override. The burner status byte `27` lags the real burner by ~10 s, so cuts of
+  a few seconds are **not visible** in it (and not to the cycle guard): count them by ear.
+- `OVERRIDE_MAX_MIN=N` releases every override automatically after N minutes (default 0 = off),
+  e.g. `120` for "heat before arrival". Every burner status change is logged as `PALNIK ON/OFF`.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.
 - Burner short-cycle guard: raising a setpoint far above a low panel value (e.g. knob at 6 and
@@ -151,7 +155,7 @@ Find the stable port name with `ls /dev/serial/by-id/`. Test the logic without h
 `python tests/test_bridge.py`. The logic is tested against mocks, and the setpoint write/hold,
 the `knob`/`ha` policies and the burner guard were verified on the boiler. Settings in
 `/etc/optolink.env`: `OPTOLINK_PORT`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`,
-`MQTT_PREFIX`, `WRITE_NIGHT`, `HOLD_MAX_PER_HOUR`, `HOLD_FAST`, `CYCLE_LIMIT`, `CYCLE_WINDOW`.
+`MQTT_PREFIX`, `WRITE_NIGHT`, `HOLD_MAX_PER_HOUR`, `HOLD_FAST`, `OVERRIDE_MAX_MIN`, `CYCLE_LIMIT`, `CYCLE_WINDOW`.
 After editing the file restart the service (`sudo systemctl restart optolink`).
 
 ## Safety

@@ -194,9 +194,18 @@ s = fresh(); run(s, 12)
 b.request_write("pokoj_dzien", 10); run(s, 4)
 n = len(s.writes); run(s, 40)
 ok(len(s.writes) - n >= 36, f"HOLD_FAST: >= 36 writes in 40 telegrams ({len(s.writes) - n})")
-s.mem[0x6F] = 0xF8; run(s, 800)
+s.mem[0x6F] = 0xF8; run(s, 1500)
 ok(b.client.last("viessmann/temp_zewnetrzna") == -4.0, "HOLD_FAST: sensor reads continue")
 b.HOLD_FAST = False
+
+# 6b3. override time limit
+b.OVERRIDE_MAX_MIN = 1
+s = fresh(); run(s, 12)
+b.request_write("pokoj_dzien", 10); run(s, 4)
+ok("pokoj_dzien" in b.override, "override active before the time limit")
+b.override_since["pokoj_dzien"] = time.time() - 120; run(s, 3)
+ok("pokoj_dzien" not in b.override and any("limit czasu" in e for e in b.client.events()), "override released after OVERRIDE_MAX_MIN")
+b.OVERRIDE_MAX_MIN = 0
 
 # 6c. burner short-cycling releases the override
 s = fresh(); run(s, 12)

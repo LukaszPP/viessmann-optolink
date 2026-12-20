@@ -66,6 +66,7 @@ MIN_GAP = 30             # s between user writes of the same setpoint
 MAX_PER_HOUR = 12        # user writes per hour in total
 HOLD_FAST = os.environ.get("HOLD_FAST", "0") == "1"       # write on almost every telegram (~1.2 s gap, experimental)
 HOLD_MAX_PER_HOUR = int(os.environ.get("HOLD_MAX_PER_HOUR", "3500" if HOLD_FAST else "2000"))  # override re-writes per hour
+OVERRIDE_MAX_MIN = int(os.environ.get("OVERRIDE_MAX_MIN", "0"))  # auto-release an override after N minutes (0 = off)
 CYCLE_LIMIT = int(os.environ.get("CYCLE_LIMIT", "6"))      # burner on/off changes ...
 CYCLE_WINDOW = int(os.environ.get("CYCLE_WINDOW", "300"))  # ... within this many seconds
 HOLD_FAIL_LIMIT = 5      # consecutive failed hold writes before the override is dropped
@@ -75,6 +76,7 @@ MISS_LIMIT = 10          # consecutive empty answers before status goes offline
 ADDR = {n: a for n, a, _, _ in READS}
 last_seen, last_write = {}, {}
 override = {}            # name -> value HA wants held
+override_since = {}      # name -> start time of the current override
 panel_val = {}           # name -> last value the panel itself had (what the controller reverts to)
 last_desired = {}        # name -> last value HA asked for (for override ON)
 hold_fail = {}
@@ -86,6 +88,7 @@ verify = []              # [(name, value)] after a user write acked with 00
 slot = 0                 # position in the 4-slot fast-hold pattern
 widx = 0                 # round robin over held names (writes)
 rdx = 0                  # round robin over held names (reads)
+fast_tick = 0            # counts the burner/sensor slot in HOLD_FAST
 nslot = 0                # alternates burner read / normal rotation in the pattern
 ridx = 0
 burner_on = None
@@ -227,6 +230,7 @@ def can_write(name):
 def release_override(name, reason):
     if name in override:
         override.pop(name)
+        override_since.pop(name, None)
         last_seen.pop(name, None)       # holds our own value, not the panel's
         panel_val.pop(name, None)
         client.publish(f"{PFX}/override_state/{name}", "OFF", retain=True)
@@ -250,6 +254,7 @@ def request_write(name, val):
         # last read may still be our own earlier override value, then the panel value is unknown
         panel_val[name] = None if ls == last_desired.get(name) else ls
         client.publish(f"{PFX}/override_state/{name}", "ON", retain=True)
+        override_since[name] = time.time()
     last_desired[name] = val
     override[name] = val
     hold_fail[name] = 0
@@ -321,6 +326,7 @@ def check_burner_cycling(raw):
     now = time.time()
     if burner_on is not None and on != burner_on:
         burner_changes.append(now)
+        print(f"PALNIK {'ON' if on else 'OFF'} (bajt 27 = {raw:02X})", flush=True)
     burner_on = on
     burner_changes[:] = [t for t in burner_changes if now - t < CYCLE_WINDOW]
     if override and len(burner_changes) >= CYCLE_LIMIT:
@@ -414,6 +420,12 @@ def do_write(ser, name, val, hold):
         release_override(name, f"zapis {val} nieudany, odpowiedz={r.hex() or 'brak'}")
 
 
+def ridx_next():
+    global ridx
+    ridx += 1
+    return (ridx - 1) % len(READS)
+
+
 def normal_read(ser):
     """Sensor reads while an override runs: burner status every second slot, the rest in turn."""
     global ridx, nslot
@@ -429,8 +441,12 @@ def step(ser):
     """One telegram. Without an override: a queued write, a verify read or a normal read.
     With an override: pattern write / read held / write / normal read (one telegram ~1.2 s),
     so the held value is re-asserted every ~2.4 s."""
-    global slot, widx, rdx
+    global slot, widx, rdx, fast_tick
     process_commands()
+    if OVERRIDE_MAX_MIN and override:
+        for n in list(override):
+            if time.time() - override_since.get(n, time.time()) > OVERRIDE_MAX_MIN * 60:
+                release_override(n, f"limit czasu {OVERRIDE_MAX_MIN} min")
     if write_q:
         name, val, hold = write_q.pop(0)
         do_write(ser, name, val, hold)
@@ -457,7 +473,12 @@ def step(ser):
             do_read(ser, names[rdx % len(names)])
             rdx += 1
         elif pos == 19:
-            normal_read(ser)
+            # burner status 3 of 4 times (about every 32 s), a sensor in turn every 4th time
+            fast_tick += 1
+            if fast_tick % 4 == 0:
+                do_read(ser, READS[ridx_next()][0])
+            else:
+                do_read(ser, "stan_palnika")
         else:
             name = names[widx % len(names)]
             widx += 1

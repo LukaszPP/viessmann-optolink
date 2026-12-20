@@ -92,6 +92,11 @@ every ~24-26 s (rows marked revert):
   happens to recalculate during the short window in which the knob value is in force, which makes
   the cycling **random** (10-30 s) instead of tied to the 26 s refresh. Hold writes in this run came
   only every ~5 s, so the window was long; `HOLD_FAST` shortens it.
+- With `HOLD_FAST=1` and `CYCLE_LIMIT=10`, knob 6, override 22 (first 5 minutes of a 10-minute
+  test, by ear): the burner died about every 60-90 s and relit after 4-5 s, against 10-30 s
+  cycles before. No "short cycles" event, because fewer than 10 status changes fit in 300 s and
+  because `27` is polled only every ~32 s and lags the real burner, so cuts of 4-5 s are mostly
+  invisible in it.
 - Reading `27` lags the real burner event by ~10 s, and after a cut the burner needs ~12-15 s
   before it restarts (fan sequence), so every hit costs about that long without heat.
 - Consequence: the shorter the window, the fewer the shutdowns, but it cannot reach zero because at
