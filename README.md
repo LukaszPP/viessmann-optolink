@@ -13,6 +13,10 @@ bridge), HA control with the panel knob in charge, and burner status work. A rem
 only keeps the burner running while the house is colder than the knob value, so "panel at
 the low away setting (6 degC), heat remotely" does **not** work (see
 [Known limitation](#known-limitation-remote-heating-with-the-knob-at-the-low-away-setting)).
+The panel's party mode (own temperature, not the knob) was also investigated as a way around it:
+`55` is the party temperature and `26` bit `04` mirrors the party state, but the real trigger
+stays in the panel and cannot be set over Optolink (see
+[docs/findings.md](docs/findings.md), section 6).
 
 ## Hardware
 
@@ -65,14 +69,21 @@ See [docs/datapoints.md](docs/datapoints.md).
 
 ## Known limitation: remote heating with the knob at the low away setting
 
-Wanted: panel knob at 6/6 while away (5 is the panel's frost-protection value; the owner keeps it 1 degC above that), raise the room setpoint from HA (e.g. 22) before
-arriving. Measured on the boiler: with knob 6 and a held override of 22 the burner starts and
+Wanted: panel knob at 6/6 while away (5 is the panel's frost-protection value; the owner keeps
+it 1 degC above that), raise the room setpoint from HA (e.g. 22) before arriving. Measured on the boiler: with knob 6 and a held override of 22 the burner starts and
 stops every 10-30 s (random, not tied to the 26 s refresh), also with `HOLD_FAST=1`. With knob 16
 or 15 and the house at 14.5-15 degC the burner runs steadily; at knob 15 it went out when the
 house reached 15 degC. Hypothesis: the burner is requested only while the setpoint the controller
 sees is above the room temperature, so the knob acts as a ceiling for the override. Details,
 the table of runs and the options are in [docs/findings.md](docs/findings.md). Lowering a
 setpoint from HA below the knob works fine.
+
+Cause of the cuts (measured): while the knob value is in force between a panel refresh and our next
+write, the controller sometimes recalculates the boiler setpoint (`71`) to 0 (knob 6) or to 20 degC
+(knob 7), and the burner stops. This is random: it hit every refresh in one run and one in seven in
+another, with the same writes. `71` itself cannot be held by writing it (the controller recomputes it
+within seconds). The panel's party mode would avoid the problem, but it can only be started with the
+panel key.
 
 With the final `HOLD_FAST` the cycling at knob 6 becomes tolerable for a short "heat before arrival"
 session: the burner is cut about every 70 s on average and relights after ~4 s (about 94% heating

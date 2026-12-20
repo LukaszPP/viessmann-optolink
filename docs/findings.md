@@ -66,7 +66,7 @@ Conclusions:
      then heats at the knob level),
   2. a higher "away" knob value (costs gas in an empty house, the remote override then only adds
      a few degrees),
-  3. find another way in (section 6).
+  3. find another way in (section 7).
 - Not tested: knob 14, 12, 8 (the hypothesis predicts cycling below the room temperature).
 
 ### What the shutdowns actually look like (watch of `71`, `70`, `27`, `53`, knob 6, `53`=22 held)
@@ -204,7 +204,50 @@ heating the tank is still to be checked.
 - After 22:00 the DHW time program stops DHW heating; the lower sensor stays at its value.
   Mind scalding: the tank can hold much hotter water than the setpoint.
 
-## 6. Open questions and ideas
+## 6. Party mode (Partybetrieb): investigated, closed
+
+Idea: party heats to its own temperature, independent of the knob, and is a button rather than a
+potentiometer, so it might be a latched state that Optolink could set while the knob stays at 6.
+The Vitotronic 200 user manual describes party as heating to a separate, individually set party
+temperature, ended by the next switch to normal room temperature or after 8 h at the latest, or
+by pressing the key again; it also heats DHW and runs the circulation pump (a general manual,
+not necessarily identical to this panel). `vito.xml` has no priority or mute address for device
+2053 (142 commands checked); the only related one is the read-only xram `00` bit 0 ("external
+operating mode switching"). It lists party (`2303`, `setBetriebPartyM1`), economy (`2302`) and a
+party temperature (`2308`) without a GWG address for this device; since `2306/2307` map to
+`53/54`, `55` looked like the party temperature.
+
+What the experiments showed (service stopped, the owner pressed the panel's party key; the panel
+needs a few seconds before anything reacts, also after changing the party temperature):
+
+- **`55` is the party temperature**: `14` (20 degC) -> `16` (22 degC) after changing it on the
+  panel, later `18` (24 degC). It stays after party ends (see datapoints).
+- Party with knob 6/6: `53`/`54` stay 06 and nothing else in `50-57` changes. `71` went from `00`
+  to `96` (75 degC) and stayed there, and the burner was on in all 8 samples (12 s apart, 82-164 s).
+  The owner did not note whether it ran without interruptions, so this is not proof.
+- **`26` bit `04` mirrors party**: `00` -> `04` 6-12 s after the key press, back to `00` 6-12 s
+  after switching party off, unaffected by burner, pump, heat demand or the temperature change.
+  It was found by comparing a scan with party on against a scan with the knobs at 22 and the burner
+  running (burner, pump and demand differences drop out), then confirmed with a ~6 s watch. The DHW
+  charging confounder was not excluded.
+- Other differences that looked like candidates were pulses: `AC` = 01 every ~17.7 s, `25` bit `20`
+  every ~35 s, `26` bit `40` rarely.
+- **A write to `26` is not kept.** The controller acknowledges it (`ack=00`) and recomputes the byte
+  within ~1.5 s. Writing `04` every ~6 s, and then every ~2.4 s (only `71` watched), with the boiler
+  idle (`71` = `27` = 00, knob 6/6) did not start heating: `71` stayed 00 in all rows. The second run
+  lasted 26 s (one panel refresh cycle), enough to rule out a fast reaction.
+- Conclusion: `26` is a status computed from the real party state. The key press, its 8 h timer and
+  the party flag are most likely kept by the panel, and there is no known address to set it
+  remotely. A write over Optolink cannot replace the key.
+
+Practical: party by key works as a manual pre-heat when arriving (heats DHW too), but not remotely.
+
+Method notes for similar searches: compare a "feature on" scan with a scan in a state that has the
+same side effects (here: burner and pump running through the knob), ignore addresses that differ
+between two identical baselines, read `00-0F` of a scan with caution (an `05` there is a missed
+sync, not data), then watch the few remaining addresses around the event with a short row time.
+
+## 7. Open questions and ideas
 
 - **Room temperature**: found (`67`, `4D`, section 3). Open: does the burner request depend on
   it (write a low `67` next to a held setpoint)? A refresh restores both together, so a benefit is
@@ -221,80 +264,14 @@ heating the tank is still to be checked.
   only has a read-only state bit in xram `00` ("external operating mode switching"). Unplugging
   the panel is unexplored and may leave the boiler in an emergency mode or with a fault. Probing
   unknown command bytes without documentation is not recommended.
-- **Open lead: party mode (Partybetrieb).** `vito.xml` has no priority/mute address for device 2053
-  (142 commands checked; the only related one is the read-only xram `00` bit 0). It does list party
-  (`2303`, `setBetriebPartyM1` exists) and economy (`2302`) modes and a party setpoint (`2308`), but
-  without a GWG address for this device. The virtual addresses `2306/2307/2308` map to `53/54/55`
-  for the first two, so `55` (20 degC in every scan) is probably the party setpoint (hypothesis,
-  from the ordering only). The Vitotronic 200 user manual describes party mode as heating to a
-  separate, individually set party temperature (not the knob value), ended by the next switch to
-  normal room temperature or after 8 h at the latest, or by pressing the key again. If that holds
-  on this panel, party would be a controller-native way to heat while the knob stays at 6. To find
-  the flag: press the party key on the panel and watch / scan `CB` for what changes (no write needed).
-  Hypothesis from the owner: the knobs are potentiometers (analog, read again at every refresh, so
-  a written value is overwritten), while party is a button, i.e. a latched state. Two cases: the
-  state is kept in the controller (a write would persist until the 8 h limit or the next switch) or
-  in the panel (a write would be reverted at the next refresh, like `53`). A write test on the flag
-  address decides.
-
-  **Result of the first party test** (`watch_addr.py 180 CB 50,51,52,53,54,55,56,57,71,27`, knob 6/6,
-  service stopped, no writes; party key pressed at ~60 s, party temperature changed 20 -> 22 about
-  10-15 s later):
-  - `55` read `14` (20 degC) before and `16` (22 degC) from 94 s on: **`55` is the party
-    temperature** (confirmed).
-  - Nothing else in `50-57` changed at the key press (`50`=03, `51`=03, `52`=8B, `53`=`54`=06, `56`=`57`=7F
-    in every row). `53` and `54` (the knob) stay 06. The party flag is somewhere else.
-  - `71` went from `00` to `96` (75 degC) between 59 and 70 s and stayed `96` in all 8 following
-    rows (12 s apart, to 164 s); `27` = 02 (burner on) in all 8 rows from 82 s. In the override
-    runs `71` dropped in the revert windows, here no sample showed a drop. Burner behaviour by ear
-    was not noted, so this is not yet proof of an uninterrupted burn.
-
-  **Looking for the party flag with full `CB` scans** (scans on the Pi: knob 6/6 party off twice,
-  party on, knob 22/22 party off with the burner running). Differences between "party on" and
-  "knob 22, burner running" remove the effects of burner, pump and heat demand. Ignore: `00-0F`
-  read `05` in the knob-22 scan (scan out of sync at the start, not data), the noise addresses
-  (`04 34 35 36 3B 3C 40 4D 60 67 6A 70 76 7B 7D 7E 80 C0 F4 F6 F8`), `53/54` (knob).
-  Party-specific values (same in both non-party scans, different only with party on):
-  - `26`: 00 -> **04**
-  - `AC`: 00 -> **01**
-  - `25`: 00 / 10 -> **30** (bit `10` is heat demand, bit `20` appears only with party)
-  - `38`: `B6` -> `AD` (probably analog), `11` and `75` take the value `03` only with party (weak)
-  Possible confounder: party also charges the DHW tank, so DHW bits could show up as well.
-  Next: time-resolved watch of `26,AC,25,71,27` around the key press; no blind writes (some of
-  these addresses may be output images).
-
-  **Time-resolved watch (`watch_addr.py 240 CB 26,AC,25,71,27`, ~6 s per row)**; party on at 46 s,
-  party temperature changed to 24 at 69 s, party off at 151 s (owner's times):
-  - `26` = `00` until 51.9 s, `04` from 58.0 s to 157.6 s, `00` again from 163.7 s. It follows the
-    key press with a delay of 6-12 s in both directions and ignores the temperature change.
-    `71` = 96 and `27` = 02 were constant in every row (the knobs apparently still stood at 22
-    from the scan before), so the flag does not depend on burner, pump or heat demand.
-    **`26` bit `04` is the party flag** (the DHW-charging confounder is not excluded).
-  - `AC` is a pulse (`01` every ~17.7 s: 16.6, 34.5, 51.9, 69.7, ...), `25` bit `20` is a pulse
-    (every ~35 s: 22.7, 58.0, 93.2, 128.4, 163.7), `26` bit `40` is a rare pulse (34.5 and 145.9 s).
-    All three are unrelated to party; the party scan only caught them by chance.
-  - **Write test** (`watch_addr.py 150 CB 26,71,27,55 --write 26 4`, party off): the write was
-    acknowledged (`ack=00`) but the first read after it (~1.5 s later) already gave `26` = 00, and
-    it stayed 00 (apart from the pulse bit `40`). So `26` is a status recomputed by the controller
-    within seconds (much faster than the 26 s panel refresh): a write is not kept. The test was not
-    run from an idle boiler (`71` = 96 and `27` = 02 already before the write, so heating was
-    already on), so a reaction of the burner could not have been seen anyway. `55` read `18`
-    (24 degC): the party temperature set on the panel stays after party ends.
-  - **Held write, idle boiler** (`71`/`27` = 00, knob 6/6, party off): `26` = 04 written every
-    ~6 s while watching `26,71,27,55` for 35 s (the value is gone at every read), then `26` = 04
-    written every ~2.4 s while watching only `71` for 26 s (the owner stopped it early; ~1 panel
-    refresh cycle, 11 writes). `71` stayed `00` and the burner did not start in either run. So the
-    controller does not take party from this address: **the party trigger cannot be set over Optolink
-    through `26`**; the real state (key, 8 h timer) is most likely kept by the panel. Lead closed
-    unless another address for the party source turns up (candidates `11`, `75`, `38` were never
-    tested).
-
+- **Party mode (Partybetrieb)**: investigated, no remote trigger found, see section 6. Untested
+  leftovers: `11`, `75` and `38` (took other values only with party on, probably recomputed).
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
 - Vitoconnect 100 does not detect this boiler (cause unknown: controller type or cable).
 - Burner modulation (power) is not in the status bytes.
 
-## 7. Pitfalls met while building it
+## 8. Pitfalls met while building it
 
 - Use a stable port path (`/dev/serial/by-id/...`), the bridge reads its config only from the
   environment file (`/etc/optolink.env`, readable by root and the service user only).
