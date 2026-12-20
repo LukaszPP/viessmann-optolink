@@ -77,7 +77,8 @@ def fresh(mem=None):
     for l in (b.write_q, b.verify, b.write_log, b.hold_log):
         l.clear()
     b.policy.update({n: "knob" for n in b.SETPOINTS})
-    b.misses = 0; b.link_ok = False; b.tick = 0; b.ridx = 0
+    b.misses = 0; b.link_ok = False; b.slot = 0; b.widx = 0; b.rdx = 0; b.nslot = 0; b.ridx = 0
+    b.burner_on = None; b.burner_changes.clear()
     while not b.cmds.empty():
         b.cmds.get()
     m = {a: 0 for _, a, _, _ in b.READS}
@@ -89,6 +90,13 @@ def fresh(mem=None):
 def run(s, n):
     for _ in range(n):
         b.step(s)
+
+
+def churn(s, n):
+    """The controller refreshes right after every telegram: any read sees the panel value."""
+    for _ in range(n):
+        b.step(s)
+        s.refresh()
 
 
 def ok(cond, msg):
@@ -129,7 +137,7 @@ ok(not any("pokretlo" in e for e in b.client.events()), "panel refresh is not re
 # 3. knob turned, policy knob: override ends, panel wins
 s = fresh(); run(s, 12)
 b.request_write("pokoj_dzien", 10); run(s, 4); s.refresh(); run(s, 6)
-s.panel[0x53] = 24; s.refresh(); run(s, 6)
+s.panel[0x53] = 24; churn(s, 8)
 ok(any("pokretlo" in e for e in b.client.events()), "knob event published")
 ok("pokoj_dzien" not in b.override, "knob policy: override released")
 ok(b.client.last("viessmann/override_state/pokoj_dzien") == "OFF", "override switch OFF")
@@ -141,10 +149,10 @@ ok(b.client.last("viessmann/pokoj_dzien") == 24, "state follows the panel again"
 s = fresh(); run(s, 12)
 b.policy["pokoj_dzien"] = "ha"
 b.request_write("pokoj_dzien", 10); run(s, 4)
-s.panel[0x53] = 24; s.refresh(); run(s, 6)
+s.panel[0x53] = 24; churn(s, 8); run(s, 3)
 ev = sum("pokretlo" in e for e in b.client.events())
 ok(ev == 1 and b.override.get("pokoj_dzien") == 10 and s.mem[0x53] == 10, "ha policy keeps holding")
-s.refresh(); run(s, 6)
+churn(s, 8)
 ok(sum("pokretlo" in e for e in b.client.events()) == 1, "same knob value not reported again")
 
 # 5. release from HA
@@ -170,6 +178,29 @@ for _ in range(10):
     s.refresh(); run(s, 4)
 ok("pokoj_dzien" not in b.override and any("odrzucane" in e for e in b.client.events()),
    "repeated failed hold writes release override")
+
+
+# 6b. fast hold cadence and normal reads continue while an override runs
+s = fresh(); run(s, 12)
+b.request_write("pokoj_dzien", 10); run(s, 4)
+n = len(s.writes); run(s, 40)
+ok(len(s.writes) - n >= 18, f"blind re-writes every ~2.4 s ({len(s.writes) - n} in 40 telegrams)")
+s.mem[0x6F] = 0xF8; run(s, 100)
+ok(b.client.last("viessmann/temp_zewnetrzna") == -4.0, "sensor reads continue during an override")
+
+# 6c. burner short-cycling releases the override
+s = fresh(); run(s, 12)
+b.request_write("pokoj_dzien", 10); run(s, 4)
+for i in range(b.CYCLE_LIMIT + 2):
+    s.mem[0x27] = 2 if i % 2 == 0 else 0
+    b.do_read(s, "stan_palnika")
+ok("pokoj_dzien" not in b.override and any("krotkie cykle" in e for e in b.client.events()),
+   "short burner cycling releases the override")
+s = fresh(); run(s, 12)
+for i in range(b.CYCLE_LIMIT + 2):
+    s.mem[0x27] = 2 if i % 2 == 0 else 0
+    b.do_read(s, "stan_palnika")
+ok(not any("krotkie cykle" in e for e in b.client.events()), "no guard action without an override")
 
 # 7. user-write guards
 s = fresh(); run(s, 12)

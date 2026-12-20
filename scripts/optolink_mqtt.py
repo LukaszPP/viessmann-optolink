@@ -13,7 +13,12 @@ bridge stops.
 - <prefix>/override/<name> ON re-asserts the last HA value, OFF returns control to the panel
 - <prefix>/policy/<name>   knob (default): turning the panel knob ends the override;
                            ha: the override stays, the new knob value is only reported
+- while an override is active the bridge writes the held value every ~2.4 s (blind writes, so
+  the gap in which the controller sees the panel value stays short) and reads it back in between;
+  normal sensor reads continue at a lower rate
 - hold writes have their own cap (HOLD_MAX_PER_HOUR) and are dropped after repeated failures
+- burner short-cycle guard: if the burner status changes CYCLE_LIMIT times within CYCLE_WINDOW
+  seconds while an override is active, all overrides are released (the panel takes over)
 
 Configuration is read from environment variables (see deploy/optolink.env.example).
 """
@@ -59,7 +64,9 @@ SETPOINTS = {
 
 MIN_GAP = 30             # s between user writes of the same setpoint
 MAX_PER_HOUR = 12        # user writes per hour in total
-HOLD_MAX_PER_HOUR = int(os.environ.get("HOLD_MAX_PER_HOUR", "400"))  # override re-writes per hour
+HOLD_MAX_PER_HOUR = int(os.environ.get("HOLD_MAX_PER_HOUR", "2000"))  # override re-writes per hour
+CYCLE_LIMIT = int(os.environ.get("CYCLE_LIMIT", "6"))      # burner on/off changes ...
+CYCLE_WINDOW = int(os.environ.get("CYCLE_WINDOW", "300"))  # ... within this many seconds
 HOLD_FAIL_LIMIT = 5      # consecutive failed hold writes before the override is dropped
 ENQ_TIMEOUT = 30         # s without ENQ (05) before the link is declared broken
 MISS_LIMIT = 10          # consecutive empty answers before status goes offline
@@ -75,8 +82,13 @@ policy = {n: "knob" for n in SETPOINTS}
 write_log = []
 write_q = []             # [(name, value, is_hold)]
 verify = []              # [(name, value)] after a user write acked with 00
-tick = 0
+slot = 0                 # position in the 4-slot fast-hold pattern
+widx = 0                 # round robin over held names (writes)
+rdx = 0                  # round robin over held names (reads)
+nslot = 0                # alternates burner read / normal rotation in the pattern
 ridx = 0
+burner_on = None
+burner_changes = []
 cmds = queue.Queue()
 link_ok = False
 misses = 0
@@ -287,14 +299,34 @@ def process_commands():
         request_write(name, val)
 
 
-def queue_hold_write(name, want):
+def hold_allowed(name):
     now = time.time()
     hold_log[:] = [t for t in hold_log if now - t < 3600]
     if len(hold_log) >= HOLD_MAX_PER_HOUR:
         release_override(name, "limit zapisow przytrzymania na godzine")
-        return
-    if not any(w[0] == name and w[2] for w in write_q):
+        return False
+    return True
+
+
+def queue_hold_write(name, want):
+    if hold_allowed(name) and not any(w[0] == name and w[2] for w in write_q):
         write_q.append((name, want, True))
+
+
+def check_burner_cycling(raw):
+    """Release overrides when the burner switches on/off too often (short cycling)."""
+    global burner_on
+    on = bool(raw & 0x02)
+    now = time.time()
+    if burner_on is not None and on != burner_on:
+        burner_changes.append(now)
+    burner_on = on
+    burner_changes[:] = [t for t in burner_changes if now - t < CYCLE_WINDOW]
+    if override and len(burner_changes) >= CYCLE_LIMIT:
+        event(f"palnik zmienil stan {len(burner_changes)}x w {CYCLE_WINDOW} s: krotkie cykle")
+        for n in list(override):
+            release_override(n, "krotkie cykle palnika")
+        burner_changes.clear()
 
 
 def handle_setpoint(name, raw):
@@ -345,6 +377,7 @@ def do_read(ser, name):
     set_link(True)
     raw = r[0]
     if name == "stan_palnika":
+        check_burner_cycling(raw)
         client.publish(f"{PFX}/palnik", "ON" if raw & 0x02 else "OFF", retain=True)
         client.publish(f"{PFX}/stan_palnika", f"{raw:02X}", retain=True)
         return raw
@@ -360,29 +393,46 @@ def do_read(ser, name):
     return raw
 
 
+def do_write(ser, name, val, hold):
+    r = telegram(ser, bytes([0x01, 0xC8, ADDR[name], 0x01, val, 0x04]), 0.3)
+    now = time.time()
+    if hold:
+        hold_log.append(now)
+    else:
+        last_write[name] = now
+        write_log.append(now)
+    if r == b"\x00":
+        hold_fail[name] = 0
+        if not hold:
+            verify.append((name, val))
+    elif hold:
+        hold_fail[name] = hold_fail.get(name, 0) + 1
+        if hold_fail[name] >= HOLD_FAIL_LIMIT:
+            release_override(name, "zapisy odrzucane przez piec")
+    else:
+        release_override(name, f"zapis {val} nieudany, odpowiedz={r.hex() or 'brak'}")
+
+
+def normal_read(ser):
+    """Sensor reads while an override runs: burner status every second slot, the rest in turn."""
+    global ridx, nslot
+    nslot += 1
+    if override and nslot % 2 == 0:
+        do_read(ser, "stan_palnika")
+    else:
+        do_read(ser, READS[ridx % len(READS)][0])
+        ridx += 1
+
+
 def step(ser):
-    """One telegram: a queued write, a verify read, a held-address read or a normal read."""
-    global tick, ridx
+    """One telegram. Without an override: a queued write, a verify read or a normal read.
+    With an override: pattern write / read held / write / normal read (one telegram ~1.2 s),
+    so the held value is re-asserted every ~2.4 s."""
+    global slot, widx, rdx
     process_commands()
     if write_q:
         name, val, hold = write_q.pop(0)
-        r = telegram(ser, bytes([0x01, 0xC8, ADDR[name], 0x01, val, 0x04]), 0.3)
-        now = time.time()
-        if hold:
-            hold_log.append(now)
-        else:
-            last_write[name] = now
-            write_log.append(now)
-        if r == b"\x00":
-            hold_fail[name] = 0
-            if not hold:
-                verify.append((name, val))
-        elif hold:
-            hold_fail[name] = hold_fail.get(name, 0) + 1
-            if hold_fail[name] >= HOLD_FAIL_LIMIT:
-                release_override(name, "zapisy odrzucane przez piec")
-        else:
-            release_override(name, f"zapis {val} nieudany, odpowiedz={r.hex() or 'brak'}")
+        do_write(ser, name, val, hold)
         return
     if verify:
         name, val = verify.pop(0)
@@ -392,13 +442,24 @@ def step(ser):
         else:
             event(f"{name}: po zapisie odczyt={v}, oczekiwano {val} (piec mogl odswiezyc)")
         return
-    tick += 1
-    if override and tick % 2 == 0:
-        names = sorted(override)
-        do_read(ser, names[(tick // 2) % len(names)])
+    if not override:
+        normal_read(ser)
+        return
+    names = sorted(override)
+    pos = slot % 4
+    slot += 1
+    if pos in (0, 2):
+        name = names[widx % len(names)]
+        widx += 1
+        if hold_allowed(name):
+            do_write(ser, name, override[name], True)
+        else:
+            normal_read(ser)
+    elif pos == 1:
+        do_read(ser, names[rdx % len(names)])
+        rdx += 1
     else:
-        do_read(ser, READS[ridx % len(READS)][0])
-        ridx += 1
+        normal_read(ser)
 
 
 def loop(ser):

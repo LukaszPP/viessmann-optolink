@@ -54,6 +54,11 @@ See [docs/datapoints.md](docs/datapoints.md).
 - esphome_vitohome's notes state that on GWG only EEPROM/BE types are writable and that the
   position of the `04` byte in write frames is unconfirmed. On this unit physical write
   (`C8`) with `04` last works.
+- Burner short-cycle guard: raising a setpoint from a very low panel value (e.g. knob at 6 and
+  HA at 22) can make the burner start and abort every ~26 s, because for a moment after each
+  refresh the controller sees "no demand". If the burner status changes `CYCLE_LIMIT` (6) times
+  within `CYCLE_WINDOW` (300 s) while an override is active, all overrides are released.
+  Prefer a moderate panel value (the knob as the "reduced" level) when you heat remotely.
 - Hold re-writes assume the written area is RAM (values vanish without any write). Not proven.
 
 ## Scripts
@@ -80,8 +85,10 @@ Only one program may use the port at a time. `pip install -r requirements.txt`.
 written over Optolink only lasts until the next refresh (measured with `scripts/watch_addr.py`;
 the day/night setpoints and C.O. max all behave like this, and none of the address spaces
 `AE`, `9E`, `C5`, `43`, `33` holds a persistent copy). The real store is in the panel.
-So the bridge *holds* a value set from HA: it reads the held address every ~2.4 s and rewrites
-it right after the controller reverts it. The value is volatile, so when the bridge stops the
+So the bridge *holds* a value set from HA: while an override is active it re-writes the held
+value every ~2.4 s (so the gap in which the controller sees the panel value is only 1-2 s) and
+reads it back in between to notice knob changes (a knob turn is therefore detected with some
+delay, typically within a minute or two). The value is volatile, so when the bridge stops the
 override ends by itself within ~26 s and the panel is in charge again.
 
 Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
@@ -98,10 +105,15 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
   and a "boiler reading" sensor. Set the HA MQTT discovery prefix to `homeassistant`.
 - Guards: allowed range (5-30 degC; 5 is the factory frost-protection setpoint), minimum gap
   and hourly cap for user writes, a separate hourly cap for hold re-writes
-  (`HOLD_MAX_PER_HOUR`, default 400), the override is dropped after 5 consecutive failed hold
+  (`HOLD_MAX_PER_HOUR`, default 2000, about 1500 writes per hour per override), the override is dropped after 5 consecutive failed hold
   writes, queued writes are dropped when the serial link breaks.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.
+- Burner short-cycle guard: raising a setpoint from a very low panel value (e.g. knob at 6 and
+  HA at 22) can make the burner start and abort every ~26 s, because for a moment after each
+  refresh the controller sees "no demand". If the burner status changes `CYCLE_LIMIT` (6) times
+  within `CYCLE_WINDOW` (300 s) while an override is active, all overrides are released.
+  Prefer a moderate panel value (the knob as the "reduced" level) when you heat remotely.
 - Hold re-writes assume the written area is RAM (the values vanish without any write, so they
   are very likely not flash). This is not proven.
 
