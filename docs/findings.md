@@ -68,8 +68,56 @@ Conclusions:
      a few degrees),
   3. find another way in (section 6).
 - Not tested: knob 14, 12, 8 (the hypothesis predicts cycling below the room temperature).
+
+### What the shutdowns actually look like (watch of `71`, `70`, `27`, `53`, knob 6, `53`=22 held)
+
+`71` is the calculated boiler setpoint (/2), `70` the boiler temperature (/2). With the knob value
+in force `71` is 0 (no demand); with 22 it is 55-60 degC. Run of 120 s, reverts to the knob value
+every ~24-26 s (rows marked revert):
+
+| t [s] | `71` | `70` | `27` | `53` |
+| --- | --- | --- | --- | --- |
+| 10-22 | 55 degC | 25 | off | 22 (revert at ~16 s, `71` = 0 for that sample) |
+| 34 | 55 | 23.5 | **on** | 22 |
+| 40 | 55 | 28.5 | on | 6 (revert) |
+| 45-57 | 55 | 28.5-33 | **off** | 22 |
+| 63-110 | 60 | 31-35 | **on** for ~53 s | reverts at 63 and 87 did **not** stop it |
+| 116 | **0** | 30.5 | on | 6 (revert, `71` recalculated to 0) |
+| 122 | 60 | 30.5 | **off** | 22 |
+
+- The boiler was at 25-35 degC while its setpoint was 55-60 degC, so the shutdowns are **not**
+  thermal (not "boiler reached its setpoint").
+- Both shutdowns follow, about 6 s later, a revert sample; two other reverts did not stop the
+  burner. In the 116 s row `71` had been recalculated to 0. So the burner is cut when the controller
+  happens to recalculate during the short window in which the knob value is in force, which makes
+  the cycling **random** (10-30 s) instead of tied to the 26 s refresh. Hold writes in this run came
+  only every ~5 s, so the window was long; `HOLD_FAST` shortens it.
+- Reading `27` lags the real burner event by ~10 s, and after a cut the burner needs ~12-15 s
+  before it restarts (fan sequence), so every hit costs about that long without heat.
+- Consequence: the shorter the window, the fewer the shutdowns, but it cannot reach zero because at
+  most one telegram fits per `05` (~1.2 s). Current `HOLD_FAST` writes on 18 of 20 telegrams.
+  Whether this is good enough at knob 6 is open (see "Open questions").
 - The bridge has a **short-cycle guard** (`CYCLE_LIMIT` burner state changes in `CYCLE_WINDOW`
   seconds while an override is active release all overrides), so a failed experiment ends itself.
+
+### Panel room temperature found: `67` (and derived `4D`)
+
+Found with four `CB` scans (two cold, two with the panel sensor warmed by a hair dryer) and then
+a live watch while it cooled, compared with the panel display:
+
+- `4D` is the room temperature as the controller sees it: T = `4D` / 2 + 6 degC (0.5 degC steps).
+- `67` is the same measurement with finer resolution: T = (`67` + 39) / 8 degC.
+- Checked against the panel display at 21 degC (`4D` = `1E`) and 28 degC (`4D` = `2C`), and
+  against the house at ~14.5 degC on a cold scan (`4D` = `11`). The panel sensor warms and cools
+  slowly, so readings taken a few seconds apart can differ by about 1 degC.
+- **`67` can be written** (ack `00`): writing 32 (= 8.9 degC) made `4D` follow to `06` (= 9 degC)
+  within seconds. The value reverts at the next panel refresh like the setpoints (~20 s after the
+  write). `4D` is derived from `67` and is recomputed with a delay.
+- Above about 40 degC at the sensor `4D` read `00` and `67` read `FF` (out of range, same as the
+  old scans). Setpoints did not change these values (write of `53` = 12 left `4D` alone).
+- Not tested: whether the burner request follows the written room temperature. Since a refresh
+  restores both the room value and the setpoint at the same moment, spoofing the room temperature
+  alone is not expected to remove the shutdowns.
 
 ## 4. Burner status
 
@@ -93,12 +141,15 @@ heating the tank is still to be checked.
 
 ## 6. Open questions and ideas
 
-- **Room temperature measured by the panel**: the community datapoint list for this controller has
-  no entry for it. Plan: two `CB` scans (service stopped, about 5 min each), warm the panel
-  sensor between them, diff. If found, test whether it is writable and whether the burner
-  request follows it. An untested idea is to write a low room temperature next to the held
-  setpoint so that "no demand" never appears, with HA as the thermostat. This changes how the
-  controller sees the house; it needs careful testing and has no known precedent for GWG.
+- **Room temperature**: found (`67`, `4D`, section 3). Open: does the burner request depend on
+  it (write a low `67` next to a held setpoint)? A refresh restores both together, so a benefit is
+  doubtful.
+- **Service coding as a fix**: the Comfortrol coding table in the WB2 service manual (2/2001
+  edition, not necessarily identical to this unit) has no burner hysteresis or minimum
+  run/pause time. Candidates to try on the panel: `038` (minimum flow temperature in heating
+  mode, default 20, range 20-127), though the measured shutdowns are not thermal. A "room
+  temperature hysteresis" of +-0.5 to +-4 K exists for the clock-thermostat service position.
+  Record the original values before changing any coding.
 - **Muting the panel / priority for Optolink**: searched the web (openv wiki, forums, HA
   community, Viessmann documents). Found nothing for GWG. Newer controllers (P300 protocol) have
   an explicit external room setpoint that disables the remote control's setpoint; the GWG list

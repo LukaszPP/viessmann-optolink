@@ -121,8 +121,11 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
   (`HOLD_MAX_PER_HOUR`, default 2000, or 3000 with `HOLD_FAST`; a normal hold needs about 1500
   writes per hour), the override is dropped after 5 consecutive failed hold writes, queued writes
   are dropped when the serial link breaks.
-- `HOLD_FAST=1` (experimental, default off): re-write every ~1.2 s instead of ~2.4 s. It did not
-  fix the cycling described above; sensor readings refresh more slowly while it runs.
+- `HOLD_FAST=1` (experimental, default off): writes on 18 of every 20 telegrams (gap after a panel
+  refresh about 0.6 s on average, up to 1.2 s) instead of every second one. Shutdowns happen when the
+  controller recalculates inside that gap, so a shorter gap makes them rarer but not impossible.
+  Sensor readings refresh much more slowly while it runs. Consider `CYCLE_LIMIT=10` so that an
+  occasional cut does not release the override.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.
 - Burner short-cycle guard: raising a setpoint far above a low panel value (e.g. knob at 6 and

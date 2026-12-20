@@ -64,8 +64,8 @@ SETPOINTS = {
 
 MIN_GAP = 30             # s between user writes of the same setpoint
 MAX_PER_HOUR = 12        # user writes per hour in total
-HOLD_FAST = os.environ.get("HOLD_FAST", "0") == "1"       # re-write every ~1.2 s (experimental)
-HOLD_MAX_PER_HOUR = int(os.environ.get("HOLD_MAX_PER_HOUR", "3000" if HOLD_FAST else "2000"))  # override re-writes per hour
+HOLD_FAST = os.environ.get("HOLD_FAST", "0") == "1"       # write on almost every telegram (~1.2 s gap, experimental)
+HOLD_MAX_PER_HOUR = int(os.environ.get("HOLD_MAX_PER_HOUR", "3500" if HOLD_FAST else "2000"))  # override re-writes per hour
 CYCLE_LIMIT = int(os.environ.get("CYCLE_LIMIT", "6"))      # burner on/off changes ...
 CYCLE_WINDOW = int(os.environ.get("CYCLE_WINDOW", "300"))  # ... within this many seconds
 HOLD_FAIL_LIMIT = 5      # consecutive failed hold writes before the override is dropped
@@ -448,13 +448,15 @@ def step(ser):
         return
     names = sorted(override)
     if HOLD_FAST:
-        # 10-slot pattern: 8 writes, 1 read of the held value, 1 normal read; gap between writes <= 2.4 s
-        pos = slot % 10
+        # 20-slot pattern: 18 writes, 1 read of the held value, 1 normal read. The controller
+        # briefly shows the panel value after each refresh; the shorter that window, the less often
+        # the burner is cut (measured: shutdowns happen only when a recalculation hits the window).
+        pos = slot % 20
         slot += 1
-        if pos == 4:
+        if pos == 9:
             do_read(ser, names[rdx % len(names)])
             rdx += 1
-        elif pos == 9:
+        elif pos == 19:
             normal_read(ser)
         else:
             name = names[widx % len(names)]

@@ -193,8 +193,8 @@ b.HOLD_FAST = True
 s = fresh(); run(s, 12)
 b.request_write("pokoj_dzien", 10); run(s, 4)
 n = len(s.writes); run(s, 40)
-ok(len(s.writes) - n >= 30, f"HOLD_FAST: >= 30 writes in 40 telegrams ({len(s.writes) - n})")
-s.mem[0x6F] = 0xF8; run(s, 400)
+ok(len(s.writes) - n >= 36, f"HOLD_FAST: >= 36 writes in 40 telegrams ({len(s.writes) - n})")
+s.mem[0x6F] = 0xF8; run(s, 800)
 ok(b.client.last("viessmann/temp_zewnetrzna") == -4.0, "HOLD_FAST: sensor reads continue")
 b.HOLD_FAST = False
 
