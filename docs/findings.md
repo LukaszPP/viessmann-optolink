@@ -236,6 +236,19 @@ heating the tank is still to be checked.
   state is kept in the controller (a write would persist until the 8 h limit or the next switch) or
   in the panel (a write would be reverted at the next refresh, like `53`). A write test on the flag
   address decides.
+
+  **Result of the first party test** (`watch_addr.py 180 CB 50,51,52,53,54,55,56,57,71,27`, knob 6/6,
+  service stopped, no writes; party key pressed at ~60 s, party temperature changed 20 -> 22 about
+  10-15 s later):
+  - `55` read `14` (20 degC) before and `16` (22 degC) from 94 s on: **`55` is the party
+    temperature** (confirmed).
+  - Nothing else in `50-57` changed at the key press (`50`=03, `51`=03, `52`=8B, `53`=`54`=06, `56`=`57`=7F
+    in every row). `53` and `54` (the knob) stay 06. The party flag is somewhere else.
+  - `71` went from `00` to `96` (75 degC) between 59 and 70 s and stayed `96` in all 8 following
+    rows (12 s apart, to 164 s); `27` = 02 (burner on) in all 8 rows from 82 s. In the override
+    runs `71` dropped in the revert windows, here no sample showed a drop. Burner behaviour by ear
+    was not noted, so this is not yet proof of an uninterrupted burn.
+
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
 - Vitoconnect 100 does not detect this boiler (cause unknown: controller type or cable).

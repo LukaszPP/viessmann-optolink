@@ -11,6 +11,7 @@ Status: **confirmed** = compared against the panel (usually several values),
 | `5C` | DHW setpoint | /2 (`66` = 51 C) | confirmed |
 | `53` | room setpoint, day | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
 | `54` | room setpoint, night | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
+| `55` | party room temperature | integer C | **confirmed**: `14` (20) -> `16` (22) after changing the party temperature on the panel; not volatile like the knob values (not yet tested for writes) |
 | `65` | heating curve slope | /10 (`0E` = 1.4) | confirmed |
 | `64` | heating curve shift | signed | confirmed (0) |
 | `56` | max boiler (CH) temperature | integer C | confirmed (76, 75, 74), write works but is volatile (reverts in ~26 s) |
