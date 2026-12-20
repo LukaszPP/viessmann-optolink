@@ -249,6 +249,20 @@ heating the tank is still to be checked.
     runs `71` dropped in the revert windows, here no sample showed a drop. Burner behaviour by ear
     was not noted, so this is not yet proof of an uninterrupted burn.
 
+  **Looking for the party flag with full `CB` scans** (scans on the Pi: knob 6/6 party off twice,
+  party on, knob 22/22 party off with the burner running). Differences between "party on" and
+  "knob 22, burner running" remove the effects of burner, pump and heat demand. Ignore: `00-0F`
+  read `05` in the knob-22 scan (scan out of sync at the start, not data), the noise addresses
+  (`04 34 35 36 3B 3C 40 4D 60 67 6A 70 76 7B 7D 7E 80 C0 F4 F6 F8`), `53/54` (knob).
+  Party-specific values (same in both non-party scans, different only with party on):
+  - `26`: 00 -> **04**
+  - `AC`: 00 -> **01**
+  - `25`: 00 / 10 -> **30** (bit `10` is heat demand, bit `20` appears only with party)
+  - `38`: `B6` -> `AD` (probably analog), `11` and `75` take the value `03` only with party (weak)
+  Possible confounder: party also charges the DHW tank, so DHW bits could show up as well.
+  Next: time-resolved watch of `26,AC,25,71,27` around the key press; no blind writes (some of
+  these addresses may be output images).
+
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
 - Vitoconnect 100 does not detect this boiler (cause unknown: controller type or cable).
