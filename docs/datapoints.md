@@ -11,7 +11,7 @@ Status: **confirmed** = compared against the panel (usually several values),
 | `5C` | DHW setpoint | /2 (`66` = 51 C) | confirmed |
 | `53` | room setpoint, day | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
 | `54` | room setpoint, night | integer C | confirmed, **write verified** (volatile, reverts to the panel value in ~26 s) |
-| `26` | party mode flag (bit `04`) | `00` off, `04` on (bit `40` pulses every ~111 s) | read: follows the panel's party key after 6-12 s; **write accepted (ack 00) but recomputed within ~1.5 s**, so it is a status, not a switch |
+| `26` | party mode flag (bit `04`) | `00` off, `04` on (bit `40` pulses every ~111 s) | read: follows the panel's party key after 6-12 s; **write accepted (ack 00) but recomputed within ~1.5 s**, so it is a status, not a switch; held writes every ~2.4 s on an idle boiler did not start heating |
 | `55` | party room temperature | integer C | **confirmed**: `14` (20) -> `16` (22) after changing the party temperature on the panel; not volatile like the knob values (not yet tested for writes) |
 | `65` | heating curve slope | /10 (`0E` = 1.4) | confirmed |
 | `64` | heating curve shift | signed | confirmed (0) |

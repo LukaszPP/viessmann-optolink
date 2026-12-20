@@ -280,6 +280,14 @@ heating the tank is still to be checked.
     run from an idle boiler (`71` = 96 and `27` = 02 already before the write, so heating was
     already on), so a reaction of the burner could not have been seen anyway. `55` read `18`
     (24 degC): the party temperature set on the panel stays after party ends.
+  - **Held write, idle boiler** (`71`/`27` = 00, knob 6/6, party off): `26` = 04 written every
+    ~6 s while watching `26,71,27,55` for 35 s (the value is gone at every read), then `26` = 04
+    written every ~2.4 s while watching only `71` for 26 s (the owner stopped it early; ~1 panel
+    refresh cycle, 11 writes). `71` stayed `00` and the burner did not start in either run. So the
+    controller does not take party from this address: **the party trigger cannot be set over Optolink
+    through `26`**; the real state (key, 8 h timer) is most likely kept by the panel. Lead closed
+    unless another address for the party source turns up (candidates `11`, `75`, `38` were never
+    tested).
 
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
