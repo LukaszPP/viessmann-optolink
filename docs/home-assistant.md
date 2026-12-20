@@ -67,11 +67,17 @@ card:
       name: Zakończ dogrzewanie
       icon: mdi:radiator-off
       tap_action:
-        action: call-service
-        service: script.turn_on
+        action: perform-action
+        perform_action: switch.turn_off
         target:
-          entity_id: script.zakoncz_dogrzewanie
+          entity_id:
+            - switch.viessmann_vitodens_200_wb2_piec_nadpisanie_dzien
+            - switch.viessmann_vitodens_200_wb2_piec_nadpisanie_noc
 ```
+
+The button switches both overrides off directly (not through the script): Home Assistant derives a
+script's entity id from its name when it is created (e.g. `script.zakoncz_dogrzewanie_panel_przejmuje`),
+so a hard-coded `script.zakoncz_dogrzewanie` may not exist. Check ids in Developer tools > States.
 
 ## Control and history card
 
@@ -81,6 +87,7 @@ cards:
   - type: entities
     title: Dogrzewanie przed przyjazdem
     entities:
+      # use the real ids of your scripts here (Developer tools > States, filter 'script.')
       - entity: script.dogrzej_przed_przyjazdem_dzien
       - entity: script.dogrzej_przed_przyjazdem_noc
       - entity: script.zakoncz_dogrzewanie
