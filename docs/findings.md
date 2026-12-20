@@ -263,6 +263,18 @@ heating the tank is still to be checked.
   Next: time-resolved watch of `26,AC,25,71,27` around the key press; no blind writes (some of
   these addresses may be output images).
 
+  **Time-resolved watch (`watch_addr.py 240 CB 26,AC,25,71,27`, ~6 s per row)**; party on at 46 s,
+  party temperature changed to 24 at 69 s, party off at 151 s (owner's times):
+  - `26` = `00` until 51.9 s, `04` from 58.0 s to 157.6 s, `00` again from 163.7 s. It follows the
+    key press with a delay of 6-12 s in both directions and ignores the temperature change.
+    `71` = 96 and `27` = 02 were constant in every row (the knobs apparently still stood at 22
+    from the scan before), so the flag does not depend on burner, pump or heat demand.
+    **`26` bit `04` is the party flag** (the DHW-charging confounder is not excluded).
+  - `AC` is a pulse (`01` every ~17.7 s: 16.6, 34.5, 51.9, 69.7, ...), `25` bit `20` is a pulse
+    (every ~35 s: 22.7, 58.0, 93.2, 128.4, 163.7), `26` bit `40` is a rare pulse (34.5 and 145.9 s).
+    All three are unrelated to party; the party scan only caught them by chance.
+  - Not tested yet: whether a write to `26` is accepted and kept (see below).
+
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
 - Check `27` during a DHW-only heating cycle (compare burner state history with `42`).
 - Vitoconnect 100 does not detect this boiler (cause unknown: controller type or cable).
