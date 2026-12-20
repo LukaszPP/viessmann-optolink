@@ -4,6 +4,7 @@ Usage (stop the optolink service first, the port has one user):
   python watch_addr.py SECONDS TYPE ADDR[,ADDR...]                      # just watch
   python watch_addr.py SECONDS TYPE ADDR[,ADDR...] --write ADDR VALUE   # write once, then watch
   ... --write ADDR VALUE --hold N      # also repeat the write every N seconds (override keep-alive)
+  ... --write 53 22 --write 71 110     # several writes may be given (written in turn, VALUE decimal)
 
 Example: write 10 degC to the day setpoint (53) and watch 53 and the boiler temp (70) for 120 s:
   python watch_addr.py 120 CB 53,70,51 --write 53 10
@@ -37,10 +38,10 @@ def main():
     secs = int(args[0])
     typ = int(args[1], 16)
     addrs = [int(a, 16) for a in args[2].split(",")]
-    write = None
-    if "--write" in args:
-        i = args.index("--write")
-        write = (int(args[i + 1], 16), int(args[i + 2]))
+    writes = []
+    for i, a in enumerate(args):
+        if a == "--write":
+            writes.append((int(args[i + 1], 16), int(args[i + 2])))
     hold = float(args[args.index("--hold") + 1]) if "--hold" in args else None
     ser = serial.Serial(PORT, 4800, 8, serial.PARITY_EVEN, serial.STOPBITS_TWO, timeout=2)
     t0 = time.time()
@@ -54,18 +55,17 @@ def main():
         print(f"{time.time() - t0:5.1f} " + "  ".join(vals), flush=True)
 
     sample()
-    if write:
-        a, v = write
+    for a, v in writes:
         r = telegram(ser, bytes([1, 0xC8, a, 1, v, 4]), 0.3)
         print(f"{time.time() - t0:5.1f} WRITE {a:02X} <- {v} (0x{v:02X}) ack={r.hex() or 'none'}", flush=True)
     last_w = time.time()
     while time.time() - t0 < secs:
         sample()
-        if write and hold and time.time() - last_w >= hold:
-            a, v = write
-            r = telegram(ser, bytes([1, 0xC8, a, 1, v, 4]), 0.3)
+        if writes and hold and time.time() - last_w >= hold:
+            for a, v in writes:
+                r = telegram(ser, bytes([1, 0xC8, a, 1, v, 4]), 0.3)
+                print(f"{time.time() - t0:5.1f} REWRITE {a:02X} <- {v} ack={r.hex() or 'none'}", flush=True)
             last_w = time.time()
-            print(f"{time.time() - t0:5.1f} REWRITE {a:02X} <- {v} ack={r.hex() or 'none'}", flush=True)
 
 
 if __name__ == "__main__":
