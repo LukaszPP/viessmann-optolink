@@ -264,6 +264,21 @@ sync, not data), then watch the few remaining addresses around the event with a 
   only has a read-only state bit in xram `00` ("external operating mode switching"). Unplugging
   the panel is unexplored and may leave the boiler in an emergency mode or with a fault. Probing
   unknown command bytes without documentation is not recommended.
+- **External demand contact (found later, not tried):** the Comfortrol chapter of the WB2 service
+  manual (5681389VSA00001, 2/2001, pp. 72-77, text partly garbled in the extraction, check the
+  pages) describes a hardware input for external demand ("Externe Anforderung bauseits"): coding
+  `011:000 -> 011:001` and `027:000 -> 027:001`; `0A2` = boiler water setpoint during external
+  demand (default 75 degC, range 0-127, boiler maximum 82 degC); `0C5` (0-11, default 000) chooses
+  what pumps, burner and boiler temperature do during the demand. A second input, external
+  operating-program switching ("Telefonkontakt", `011:001`, `0C8`: closed = heating and DHW off by
+  default, or `0C8:000` = permanently on), uses the knob values again and would not help. The terminal
+  names are not in the text (wiring diagram pp. 79-80 is an image). Idea: a relay contact (normally open,
+  with a time limit) driven from HA closes the demand input, so the boiler heats independently of the
+  knob and the room setpoint. To check first: terminals, which `0C5` value runs the heating pump,
+  what the original codings are (write them down before changing anything). Also in the manual:
+  remote controls WS/RS (`020`, `019`) on terminals 9-14 as analog room setpoint / sensor inputs.
+  The xram bit `00` bit 0 ("external operating mode switching" in `vito.xml`) probably reads one of
+  these contacts.
 - **Party mode (Partybetrieb)**: investigated, no remote trigger found, see section 6. Untested
   leftovers: `11`, `75` and `38` (took other values only with party on, probably recomputed).
 - Write persistence of `51` (operating mode) and `5C` (DHW setpoint): not tested.
