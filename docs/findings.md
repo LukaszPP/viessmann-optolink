@@ -4,7 +4,7 @@ What was measured on one Vitodens 200 WB2 (Comfortrol, GWG, device `2053`) betwe
 read-out and the first week of running the MQTT bridge on a Raspberry Pi 3. Everything here is
 an observation on **one** boiler. Hypotheses are marked as such.
 
-Dates are 2026; the boiler had its panel knob at 6 degC (frost protection) in winter,
+Dates are 2026; the boiler had its panel knob at 6 degC in winter (5 is the panel's frost-protection value; the owner keeps it 1 degC higher),
 the house is not permanently occupied.
 
 ## 1. What works
@@ -35,7 +35,7 @@ the house is not permanently occupied.
 - Assumption, not proven: the area behaves like RAM (values vanish without any write). The
   hold writes ~1500 times per hour per override (up to ~2400 with `HOLD_FAST`).
 
-## 3. Remote heating with the knob at frost protection: does not work
+## 3. Remote heating with the knob at the low away setting (6 degC): does not work
 
 Goal: leave the panel at 6/6 while away, raise the room setpoint remotely from HA (e.g. to 22)
 before arrival, and have the panel return to 6 at departure. Roles are **not** inverted: the knob
@@ -123,8 +123,8 @@ run was at knob **7**, not 6 (not directly comparable with the knob-6 runs).
 - In reverted rows (`53` = 07) `71` was `28` (40 = 20 degC). In one row (67.5 s) `71` still showed
   96 with `53` = 07, so `71` follows the revert with a delay of a few seconds.
 - At knob 6 earlier `71` was 00 in such windows, at knob 7 it is 20 degC. Hypothesis (unverified):
-  20 degC is the minimum flow temperature (coding `038`, default 020) and knob 6 is a frost mode
-  without a boiler setpoint.
+  20 degC is the minimum flow temperature (coding `038`, default 020). Why `71` is 00 at knob 6 but
+  20 at knob 7 is unexplained (6 is an ordinary setting, 5 is frost protection).
 - `70` rose from 25 to 35 degC in about 60 s, then fell to 32.5. `27` showed the burner on in 4 of
   12 samples (39-47 s, 67-75 s), off in between: the burner cycled roughly every 30 s here too. Both
   on-periods ended shortly after a revert row (46.4 s, 67.5 s), which fits a cut when `71` drops to

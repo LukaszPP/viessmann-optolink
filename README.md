@@ -11,8 +11,8 @@ with care and start read-only. Measurements, the experiment log and the open que
 **Short version of what works and what does not:** read-out, writes (volatile, held by the
 bridge), HA control with the panel knob in charge, and burner status work. A remote raise
 only keeps the burner running while the house is colder than the knob value, so "panel at
-frost protection, heat remotely" does **not** work (see
-[Known limitation](#known-limitation-remote-heating-with-the-knob-at-frost-protection)).
+the low away setting (6 degC), heat remotely" does **not** work (see
+[Known limitation](#known-limitation-remote-heating-with-the-knob-at-the-low-away-setting)).
 
 ## Hardware
 
@@ -63,9 +63,9 @@ See [docs/datapoints.md](docs/datapoints.md).
   (`C8`) with `04` last works.
 - Hold re-writes assume the written area is RAM (values vanish without any write). Not proven.
 
-## Known limitation: remote heating with the knob at frost protection
+## Known limitation: remote heating with the knob at the low away setting
 
-Wanted: panel knob at 6/6 while away, raise the room setpoint from HA (e.g. 22) before
+Wanted: panel knob at 6/6 while away (5 is the panel's frost-protection value; the owner keeps it 1 degC above that), raise the room setpoint from HA (e.g. 22) before
 arriving. Measured on the boiler: with knob 6 and a held override of 22 the burner starts and
 stops every 10-30 s (random, not tied to the 26 s refresh), also with `HOLD_FAST=1`. With knob 16
 or 15 and the house at 14.5-15 degC the burner runs steadily; at knob 15 it went out when the

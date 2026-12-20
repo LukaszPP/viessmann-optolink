@@ -1,4 +1,4 @@
-# Home Assistant: pre-heat with the panel knob left at frost protection
+# Home Assistant: pre-heat with the panel knob left at the low away setting (6 degC)
 
 Entity ids contain the device name. The ids below are what Home Assistant generated for the
 discovery names (`Piec ...` on the device "Viessmann Vitodens 200 WB2"); check yours in
