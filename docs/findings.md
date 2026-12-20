@@ -271,8 +271,18 @@ sync, not data), then watch the few remaining addresses around the event with a 
   demand (default 75 degC, range 0-127, boiler maximum 82 degC); `0C5` (0-11, default 000) chooses
   what pumps, burner and boiler temperature do during the demand. A second input, external
   operating-program switching ("Telefonkontakt", `011:001`, `0C8`: closed = heating and DHW off by
-  default, or `0C8:000` = permanently on), uses the knob values again and would not help. The terminal
-  names are not in the text (wiring diagram pp. 79-80 is an image). Idea: a relay contact (normally open,
+  default, or `0C8:000` = permanently on), uses the knob values again and would not help. The German
+  text names no terminals (wiring diagram pp. 79-80 is an image). The English North American manual
+  (`vitodens_200_lg_si.pdf` on viessmann.ca, same functions) does: coding `011:001` = "external call
+  for heat or external switching of heating program active at **X4.1 - X4.2**"; `027:000` = external
+  switching of the heating program, `027:001` = external call for heat; field-supplied external
+  demand needs `011:001` and `027:001`; external disable uses plug-in jumper `X6`. It prints hex digits
+  as decimal pairs, so `0A2` = `102` (75 degC, 0-127, max 82), `0A8` = `108` (external blocking), `0C5` =
+  `125` (external demand behaviour, default 000 = first output ON, boiler held at `102`; the column
+  headings of that table are unreadable in the extracted text). Not stated anywhere: whether X4.1-X4.2
+  is potential-free, its voltage, and whether "X4" is only the terminal pair or also the plug-in
+  jumper X4 of the 2-wire-bus module (check the board and the wiring diagram, measure before wiring).
+  Idea: a relay contact (normally open,
   with a time limit) driven from HA closes the demand input, so the boiler heats independently of the
   knob and the room setpoint. To check first: terminals, which `0C5` value runs the heating pump,
   what the original codings are (write them down before changing anything). Also in the manual:
