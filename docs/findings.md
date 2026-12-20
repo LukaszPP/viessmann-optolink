@@ -133,7 +133,7 @@ run was at knob **7**, not 6 (not directly comparable with the knob-6 runs).
   at 25-35 degC a setpoint gap cannot explain the reduction. It may coincide with the revert window
   (`71` = 20 degC), but this was not verified.
 
-#### Same test at knob 6 (override 20 instead of 22, `71` write still 110), 153 s
+#### Same test at knob 6 (override 20 instead of 22, `71` write still 110), 183 s
 
 - `71` = 00 only in the first row (before any write). Afterwards it read `96` in **every** row,
   including the three revert rows (`53` = 06 at 67.4, 116.8, 145.1 s). Again no hold of `71`, and no
@@ -141,11 +141,11 @@ run was at knob **7**, not 6 (not directly comparable with the knob-6 runs).
   too few samples, and `71` follows the revert with a delay, so the sampling phase decides).
 - Burner (`27`): on from ~30 s to ~65 s, one cut (3 s by ear at ~62.7 s, right before the revert row
   at 67.4 s; `27` showed 00 at 74.5 and 81.4 s because it lags and stays 00 longer than the audible
-  outage), on again from 88.6 s to the end of the run (>= 64 s) without a cut, although two more
+  outage), on again from 88.6 s to the end of the run at 183 s (>= 92 s) without a cut, although two more
   revert rows fell in that time (116.8, 145.1 s).
-- So: 1 cut in 150 s at knob 6 against 2 cuts in 84 s at knob 7, with writes ~7 s apart in both
+- So: 1 cut in 183 s at knob 6 against 2 cuts in 84 s at knob 7, with writes ~7 s apart in both
   runs. Not enough to say knob 6 is better; the cuts do not happen on every revert.
-- Boiler `70` stayed at 26-37.5 degC with `71` = 75 degC, the burner ran continuously.
+- Boiler `70` stayed at 26-37.5 degC (flat at 33.5 degC from 138 s to the end) with `71` = 75 degC.
 
 ### Panel room temperature found: `67` (and derived `4D`)
 
