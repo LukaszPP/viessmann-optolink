@@ -110,6 +110,26 @@ every ~24-26 s (rows marked revert):
 - The bridge has a **short-cycle guard** (`CYCLE_LIMIT` burner state changes in `CYCLE_WINDOW`
   seconds while an override is active release all overrides), so a failed experiment ends itself.
 
+### `71` (boiler setpoint) cannot be held, and knob 6 is a special mode
+
+Run: hold `53` = 22 and `71` = 110 (55 degC) together, knob at 7 in this run, 180 s.
+
+- After the writes `71` read `96` (150 = **75 degC**), not our 110: the controller recalculates `71`
+  within seconds from its own inputs, so a direct write to it is overwritten. **Holding `71` is
+  useless.** (The calculated value was 55-60 degC earlier the same day and 75 degC in the evening;
+  it depends on the outdoor temperature and the curve.)
+- At a revert to the knob value `71` was `28` (**20 degC**) with knob 7, but `00` with knob 6.
+  So 6 degC behaves as a different mode (frost protection / no heating, boiler setpoint 0), and 7
+  is normal weather-compensated operation floored at the minimum flow temperature (coding `038`,
+  default 20 degC).
+- Burner cuts follow the revert rows in which `71` had already dropped to 20: the boiler was at
+  25-46 degC, above that momentary setpoint, so the burner stops until the written value returns.
+  The same picture explains the earlier knob-15 case (room reached the setpoint, `71` fell to the
+  minimum, burner out) and why the burner "starts at full power and then slows": it follows `71`.
+- Raising coding `038` would keep `71` high in the gaps at knob 7, but at knob 6 `71` is 0 whatever
+  `038` says, and at knob 7 it would make the empty house heat with flow temperature `038` all the
+  time. Not recommended for the away use case.
+
 ### Panel room temperature found: `67` (and derived `4D`)
 
 Found with four `CB` scans (two cold, two with the panel sensor warmed by a hair dryer) and then
