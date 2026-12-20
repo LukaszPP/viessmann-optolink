@@ -147,6 +147,24 @@ run was at knob **7**, not 6 (not directly comparable with the knob-6 runs).
   runs. Not enough to say knob 6 is better; the cuts do not happen on every revert.
 - Boiler `70` stayed at 26-37.5 degC (flat at 33.5 degC from 138 s to the end) with `71` = 75 degC.
 
+#### Repeat at knob 6 (same command, override 20), interrupted at 132 s
+
+Burner on/off by ear, read from the script clock: on 19, off 40, on 50, off 62, on 72, off 90,
+on 100, off 112, on 123 s. That is 4 cuts in ~130 s: on 12-21 s, off ~10 s, period ~25-30 s.
+
+- The cuts at 40, 62 and 90 s coincide with the three revert rows (`53` = 06 at 40.1, 61.3, 89.5 s);
+  the cut at ~112 s fell between samples. Revert rows are 21 and 28 s apart (panel refresh).
+- In two of the three revert rows `71` read **00** (40.1 and 89.5 s), the first direct samples of
+  `71` = 0 in the window with the knob value in force, taken at the moment of a cut. In the third
+  (61.3 s) `71` was still 96 and the burner went out about a second later.
+- So the cut follows the window with the knob value in force, but not every window cuts (previous
+  run: 1 cut in 183 s with the same command and write gaps; this run: a cut at every revert). The
+  previous run was most likely luck, not an effect of knob 6 vs 7 or of the write gap. Hypothesis
+  (unverified): the controller recalculates `71` only now and then, and a cut needs that
+  recalculation to fall inside the window between the panel refresh and our next write, so the
+  probability of a cut per refresh grows with the length of that window (up to ~7 s here, ~1-2 s in
+  the bridge).
+
 ### Panel room temperature found: `67` (and derived `4D`)
 
 Found with four `CB` scans (two cold, two with the panel sensor warmed by a hair dryer) and then
