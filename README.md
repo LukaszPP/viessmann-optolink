@@ -85,6 +85,10 @@ another, with the same writes. `71` itself cannot be held by writing it (the con
 within seconds). The panel's party mode would avoid the problem, but it can only be started with the
 panel key.
 
+Measured pre-heat (knob 6/6, override 24 degC, 3 h, house 14.1 degC): +0.4 degC, while the knob at full demand
+gives about 1 degC per hour. The override at knob 6 is therefore not a practical way to pre-heat a cold house;
+see [docs/external-demand-plan.md](docs/external-demand-plan.md) for the next idea.
+
 With the final `HOLD_FAST` the cycling at knob 6 becomes tolerable for a short "heat before arrival"
 session: the burner is cut about every 70 s on average and relights after ~4 s (about 94% heating
 duty). Combine it with `OVERRIDE_MAX_MIN` so that the override cannot stay on by accident. It is not

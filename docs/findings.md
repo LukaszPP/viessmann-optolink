@@ -184,6 +184,19 @@ a live watch while it cooled, compared with the panel display:
   restores both the room value and the setpoint at the same moment, spoofing the room temperature
   alone is not expected to remove the shutdowns.
 
+### First real pre-heat run (remote, HOLD_FAST, knob 6/6, override 24 degC)
+
+Started 13:19, house 14.1 degC (panel sensor), 3 h limit (`OVERRIDE_MAX_MIN=180`). HA history of the
+burner showed random on/off periods (resolution ~48 s, see pitfalls). After ~2 h 45 min the room
+temperature had risen by only **0.4 degC**; with the knob at full demand the owner sees about
+**1 degC per hour**, so the override delivers roughly 7 times less heat than its burner on-time
+suggests. Likely cause (hypothesis, not yet measured): at every refresh window with the knob value in
+force the controller lowers the modulation, not only sometimes cuts the burner, and needs time to
+ramp up again, so the average power is a fraction of full. Other candidates to separate with data:
+heating pump (`B0`, not read by the bridge) running intermittently, part of the heat going to the DHW
+tank (`71` = 75 degC looks like a DHW charging setpoint), cold building mass. Conclusion for now:
+the Optolink override at knob 6 is not usable as a pre-heat before arriving.
+
 ## 4. Burner status
 
 Found with `scripts/burner_diff.py` and live watching: `27` goes `00` -> `02` when the burner
