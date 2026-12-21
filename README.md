@@ -152,7 +152,9 @@ Topics (prefix `viessmann`, change with `MQTT_PREFIX`):
   release the override. The burner status byte `27` lags the real burner by ~10 s, so cuts of
   a few seconds are **not visible** in it (and not to the cycle guard): count them by ear.
 - `OVERRIDE_MAX_MIN=N` releases every override automatically after N minutes (default 0 = off),
-  e.g. `120` for "heat before arrival". Every burner status change is logged as `PALNIK ON/OFF`.
+  e.g. `120` for "heat before arrival". Every burner status change is logged as `PALNIK ON/OFF`. Note the resolution: with `HOLD_FAST` the
+  burner status is read only every ~48 s, and byte `27` hides cuts of a few seconds, so the log and the
+  HA history show a lower bound of the cuts, with every "off" sample drawn about 48 s wide.
 - The night setpoint (`54`) is read-only until you enable it with `WRITE_NIGHT=1`, after
   testing it by hand with `scripts/write_addr.py`.
 - Burner short-cycle guard: raising a setpoint far above a low panel value (e.g. knob at 6 and

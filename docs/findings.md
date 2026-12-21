@@ -300,6 +300,12 @@ sync, not data), then watch the few remaining addresses around the event with a 
 
 - Use a stable port path (`/dev/serial/by-id/...`), the bridge reads its config only from the
   environment file (`/etc/optolink.env`, readable by root and the service user only).
+- **Burner statistics from HA or the journal are coarse.** With `HOLD_FAST` the bridge reads byte `27`
+  on 4 of 8 spare slots, one spare slot per 20 telegrams (~24 s), so about every 48 s; every "off"
+  sample then shows as a ~48 s grey bar (all gaps in the HA history are multiples of ~48 s), and a
+  cut of 3-5 s is usually missed entirely. Byte `27` itself also lags the real burner by ~10 s and
+  hides short cuts. The number of grey bars is a lower bound, the on-fraction is not exact. Only
+  listening at the boiler gave the real cut lengths (relight after ~3-5 s).
 - `HOLD_FAST` is only active if the line is present in that file **and** the service was restarted;
   check the live process with `sudo cat /proc/$(systemctl show -p MainPID --value optolink)/environ | tr '\0' '\n' | grep HOLD`.
 - HA entity ids contain the device name (`viessmann_vitodens_200_wb2_...`); the MQTT discovery
